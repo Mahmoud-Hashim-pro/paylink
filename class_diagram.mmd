@@ -1,0 +1,394 @@
+classDiagram
+    direction TB
+
+    %% ==========================================================
+    %% 1. ACCOUNTS & WALLET DOMAIN (Immutable Ledger Accounting)
+    %% ==========================================================
+    class User {
+        +UUID id
+        +String nationalId
+        +String fullName
+        +String phoneNumber
+        +UserRole role
+        +AccountStatus status
+        +VerificationLevel verificationLevel
+        +DateTime blockedUntil
+        +isBlocked(now) Boolean
+        +dailyLimit(config) Decimal
+    }
+
+    class AgentProfile {
+        +UUID userId
+        +String terminalId
+        +String shopName
+        +Boolean isActive
+    }
+
+    class Wallet {
+        +UUID id
+        +UUID userId
+        +String currency
+        +Integer lockVersion
+        +computeAvailableBalance(entries) Decimal
+        +computeHeldBalance(entries) Decimal
+        +placeHold(amount, paymentId) PaymentHold
+        +captureHold(holdId) LedgerEntry
+        +releaseHold(holdId) LedgerEntry
+    }
+
+    class LedgerEntry {
+        +UUID id
+        +UUID walletId
+        +LedgerBucket bucket
+        +LedgerEntryType entryType
+        +Decimal amount
+        +String referenceId
+        +String correlationId
+        +DateTime createdAt
+    }
+
+    class PaymentHold {
+        +UUID id
+        +UUID walletId
+        +UUID paymentId
+        +Decimal amount
+        +HoldStatus status
+        +DateTime createdAt
+        +DateTime resolvedAt
+    }
+
+    User "1" o-- "0..1" AgentProfile : has terminal
+    User "1" *-- "1" Wallet : owns
+    Wallet "1" *-- "0..*" LedgerEntry : append-only ledger
+    Wallet "1" *-- "0..*" PaymentHold : tracks active holds
+
+    %% ==========================================================
+    %% 2. BILLER CATALOG & CONFIGURATION
+    %% ==========================================================
+    class Biller {
+        +UUID id
+        +String code
+        +String name
+        +BillerCategory category
+        +String protocolType
+        +String apiVersion
+        +Boolean isActive
+    }
+
+    class BillerService {
+        +UUID id
+        +UUID billerId
+        +String serviceCode
+        +Decimal minAmount
+        +Decimal maxAmount
+        +Map requiredInputSchema
+        +Boolean isActive
+    }
+
+    Biller "1" *-- "1..*" BillerService : offers
+
+    %% ==========================================================
+    %% 3. PAYMENT PROCESSING & PATTERN #1: STATE PATTERN
+    %% ==========================================================
+    class Payment {
+        +UUID id
+        +String referenceNumber
+        +String idempotencyKey
+        +UUID customerId
+        +UUID agentId
+        +UUID billerServiceId
+        +Decimal billAmount
+        +Decimal serviceFee
+        +Decimal totalAmount
+        +Decimal agentCommission
+        +IPaymentState currentState
+        +String billerReference
+        +Integer retryCount
+        +holdFunds()
+        +reject(reason)
+        +markSentToBiller()
+        +confirmCompleted(billerRef)
+        +markFailed(reason)
+        +markTimeoutUnknown()
+        +markRefunded()
+    }
+
+    class IPaymentState {
+        <<interface>>
+        +stateName() String
+        +isFinal() Boolean
+        +holdFunds(payment)
+        +reject(payment, reason)
+        +sendToBiller(payment)
+        +confirm(payment, billerRef)
+        +fail(payment, reason)
+        +timeout(payment)
+        +refund(payment)
+    }
+
+    class InitiatedState {
+        +holdFunds(payment)
+        +reject(payment, reason)
+    }
+
+    class FundsHeldState {
+        +sendToBiller(payment)
+    }
+
+    class SentToBillerState {
+        +confirm(payment, billerRef)
+        +fail(payment, reason)
+        +timeout(payment)
+    }
+
+    class UnknownState {
+        +confirm(payment, billerRef)
+        +fail(payment, reason)
+    }
+
+    class FailedState {
+        +refund(payment)
+    }
+
+    class CompletedState {
+        +isFinal() Boolean
+    }
+
+    class RejectedState {
+        +isFinal() Boolean
+    }
+
+    class RefundedState {
+        +isFinal() Boolean
+    }
+
+    Payment "1" *-- "1" IPaymentState : delegates lifecycle
+    IPaymentState <|.. InitiatedState
+    IPaymentState <|.. FundsHeldState
+    IPaymentState <|.. SentToBillerState
+    IPaymentState <|.. UnknownState
+    IPaymentState <|.. FailedState
+    IPaymentState <|.. CompletedState
+    IPaymentState <|.. RejectedState
+    IPaymentState <|.. RefundedState
+
+    %% ==========================================================
+    %% 4. APPLICATION USE CASE (Clean Architecture Coordinator)
+    %% ==========================================================
+    class PayBillUseCase {
+        -FraudCheckHandler fraudChain
+        -IFeeStrategy feeResolver
+        -BillerAdapterFactory adapterFactory
+        -IDomainEventBus eventBus
+        +execute(cmd, correlationId) PaymentReceipt
+    }
+
+    PayBillUseCase ..> Payment : orchestrates
+    PayBillUseCase ..> Wallet : locks & updates via UoW
+
+    %% ==========================================================
+    %% 5. PATTERN #2 (ADAPTER) & PATTERN #3 (FACTORY) — ISP Ports
+    %% ==========================================================
+    class IBillerPaymentPort {
+        <<interface>>
+        +payBill(request) BillerPaymentResponse
+        +queryStatus(paymentRef) BillerPaymentResponse
+    }
+
+    class IBillerInquiryPort {
+        <<interface>>
+        +inquireBill(customerInput) BillInquiryResponse
+    }
+
+    class BillerAdapterFactory {
+        +getPaymentAdapter(billerCode, version) IBillerPaymentPort
+        +getInquiryAdapter(billerCode, version) IBillerInquiryPort
+    }
+
+    class ElectroCoAdapter {
+        +inquireBill(input) BillInquiryResponse
+        +payBill(request) BillerPaymentResponse
+        +queryStatus(ref) BillerPaymentResponse
+    }
+
+    class AquaCoSoapAdapter {
+        +inquireBill(input) BillInquiryResponse
+        +payBill(request) BillerPaymentResponse
+        +queryStatus(ref) BillerPaymentResponse
+    }
+
+    class TopUpNetAsyncAdapter {
+        +inquireBill(input) BillInquiryResponse
+        +payBill(request) BillerPaymentResponse
+        +queryStatus(ref) BillerPaymentResponse
+        +parseCallback(payload) CallbackEvent
+    }
+
+    class NetCoBatchCsvAdapter {
+        +payBill(request) BillerPaymentResponse
+        +queryStatus(ref) BillerPaymentResponse
+        +exportDailyCsv(payments) String
+    }
+
+    PayBillUseCase --> BillerAdapterFactory : resolves adapter
+    BillerAdapterFactory ..> IBillerPaymentPort : returns
+    IBillerPaymentPort <|.. ElectroCoAdapter
+    IBillerInquiryPort <|.. ElectroCoAdapter
+    IBillerPaymentPort <|.. AquaCoSoapAdapter
+    IBillerInquiryPort <|.. AquaCoSoapAdapter
+    IBillerPaymentPort <|.. TopUpNetAsyncAdapter
+    IBillerInquiryPort <|.. TopUpNetAsyncAdapter
+    IBillerPaymentPort <|.. NetCoBatchCsvAdapter
+
+    %% ==========================================================
+    %% 6. PATTERN #4 (STRATEGY) & PATTERN #5 (DECORATOR) — FEES
+    %% ==========================================================
+    class IFeeStrategy {
+        <<interface>>
+        +calculate(billAmount, context) Decimal
+    }
+
+    class FixedFeeStrategy {
+        -Decimal fixedFee
+        +calculate(billAmount, context) Decimal
+    }
+
+    class PercentageWithMinFeeStrategy {
+        -Decimal rate
+        -Decimal minFee
+        +calculate(billAmount, context) Decimal
+    }
+
+    class TieredFeeStrategy {
+        -Decimal threshold
+        -Decimal lowFee
+        -Decimal highFee
+        +calculate(billAmount, context) Decimal
+    }
+
+    class PromotionalZeroFeeDecorator {
+        -IFeeStrategy wrappedStrategy
+        -String promoBillerCode
+        -DateTime startDate
+        -DateTime endDate
+        +calculate(billAmount, context) Decimal
+    }
+
+    class CommissionCalculator {
+        -Decimal commissionRate
+        +calculateAgentCommission(serviceFee) Decimal
+    }
+
+    PayBillUseCase --> IFeeStrategy : computes server-side fee
+    PayBillUseCase --> CommissionCalculator : computes 40% share
+    IFeeStrategy <|.. FixedFeeStrategy
+    IFeeStrategy <|.. PercentageWithMinFeeStrategy
+    IFeeStrategy <|.. TieredFeeStrategy
+    IFeeStrategy <|.. PromotionalZeroFeeDecorator
+    PromotionalZeroFeeDecorator o-- IFeeStrategy : wraps
+
+    %% ==========================================================
+    %% 7. PATTERN #6 (CHAIN OF RESPONSIBILITY) — FRAUD CHECKS
+    %% ==========================================================
+    class FraudCheckHandler {
+        <<abstract>>
+        -FraudCheckHandler next
+        +setNext(handler) FraudCheckHandler
+        +handle(context) FraudCheckResult
+        #evaluate(context) FraudCheckResult
+    }
+
+    class BlockedAccountRule {
+        #evaluate(context) FraudCheckResult
+    }
+
+    class SingleLimitRule {
+        #evaluate(context) FraudCheckResult
+    }
+
+    class DailyLimitRule {
+        #evaluate(context) FraudCheckResult
+    }
+
+    class VelocityWindowRule {
+        #evaluate(context) FraudCheckResult
+    }
+
+    PayBillUseCase --> FraudCheckHandler : runs risk pipeline
+    FraudCheckHandler <|-- BlockedAccountRule
+    FraudCheckHandler <|-- SingleLimitRule
+    FraudCheckHandler <|-- DailyLimitRule
+    FraudCheckHandler <|-- VelocityWindowRule
+    FraudCheckHandler o-- "0..1" FraudCheckHandler : next
+
+    %% ==========================================================
+    %% 8. PATTERN #7 (OBSERVER + COMMAND) — NOTIFICATIONS & RETRIES
+    %% ==========================================================
+    class IDomainEventBus {
+        <<interface>>
+        +subscribe(observer)
+        +publish(event)
+    }
+
+    class IPaymentEventObserver {
+        <<interface>>
+        +onEvent(event)
+    }
+
+    class SMSNotificationObserver {
+        +onEvent(event)
+    }
+
+    class PushNotificationObserver {
+        +onEvent(event)
+    }
+
+    class AuditTrailObserver {
+        +onEvent(event)
+    }
+
+    class IRetryCommand {
+        <<interface>>
+        +execute() RetryOutcome
+        +maxAttempts() Integer
+    }
+
+    class RequeryUnknownPaymentCommand {
+        +UUID paymentId
+        +Integer attemptNumber
+        +execute() RetryOutcome
+    }
+
+    class RetryNotificationCommand {
+        +UUID notificationId
+        +Integer attemptNumber
+        +execute() RetryOutcome
+    }
+
+    PayBillUseCase --> IDomainEventBus : publishes events
+    IDomainEventBus o-- "0..*" IPaymentEventObserver : notifies
+    IPaymentEventObserver <|.. SMSNotificationObserver
+    IPaymentEventObserver <|.. PushNotificationObserver
+    IPaymentEventObserver <|.. AuditTrailObserver
+    IRetryCommand <|.. RequeryUnknownPaymentCommand
+    IRetryCommand <|.. RetryNotificationCommand
+    SMSNotificationObserver ..> RetryNotificationCommand : enqueues on failure
+    PushNotificationObserver ..> RetryNotificationCommand : enqueues on failure
+
+    %% ==========================================================
+    %% 9. RECONCILIATION MODULE
+    %% ==========================================================
+    class ReconciliationService {
+        +processSettlementFile(billerId, csvStream) ReconciliationReport
+    }
+
+    class ReconciliationReport {
+        +UUID batchId
+        +Date settlementDate
+        +Integer matchedCount
+        +Integer resolvedUnknownCount
+        +Integer discrepancyCount
+    }
+
+    ReconciliationService ..> ReconciliationReport : produces
+    ReconciliationService ..> Payment : resolves Unknown or flags mismatch

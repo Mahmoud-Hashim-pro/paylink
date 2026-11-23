@@ -1,0 +1,118 @@
+flowchart LR
+    subgraph PrimaryActors["Primary Actors"]
+        Customer["Customer (Basic / Verified)"]
+        Agent["Retail Agent (POS Terminal)"]
+        Support["Support Employee"]
+        Admin["System Administrator"]
+        Finance["Finance / Compliance Auditor"]
+    end
+
+    subgraph SystemBoundary["PayLink Backend Platform (8 Modules — 28 Functional Requirements)"]
+        subgraph M1["1. Accounts & Wallet Module"]
+            UC1["UC-01: Register Basic Account (FR-1)"]
+            UC2["UC-02: Upgrade Account to Verified KYC (FR-2)"]
+            UC3["UC-03: View Available & Held Balance + Ledger History (FR-3, FR-5)"]
+            UC4["UC-04: Top Up Wallet via Card or Agent Cash (FR-4)"]
+            UC5["UC-05: Block / Unblock Account (FR-21)"]
+        end
+
+        subgraph M2["2. Biller Catalog Module"]
+            UC6["UC-06: Browse Active Billers & Input Field Specs (FR-7)"]
+            UC7["UC-07: Add, Edit & Disable Billers and Services (FR-6)"]
+        end
+
+        subgraph M3["3. Fees & Commissions Module"]
+            UC8["UC-08: Calculate Service Fee & Promo Waiver (FR-16)"]
+            UC9["UC-09: Credit 40% Agent Commission on Completion (FR-17)"]
+            UC10["UC-10: Update Fees, Promos & Limits at Runtime (FR-24)"]
+        end
+
+        subgraph M4["4. Fraud Checks Module"]
+            UC11["UC-11: Validate Blocked Status, Single & Daily Limits (FR-18)"]
+            UC12["UC-12: Enforce 60s Velocity Rule & 10m Auto-Block (FR-19)"]
+        end
+
+        subgraph M5["5. Payment Processing Module"]
+            UC13["UC-13: Run Bill Inquiry with Fee & Total Breakdown (FR-8)"]
+            UC14["UC-14: Pay Utility Bill from Wallet with Idempotency (FR-9, FR-10, FR-11, FR-12)"]
+            UC15["UC-15: Pay Bill on Behalf of Customer via Agent (FR-17)"]
+            UC16["UC-16: Auto-Release Hold & Refund Failed Payment (FR-12)"]
+            UC17["UC-17: Request & Approve Post-Completion Refund (FR-27)"]
+            UC18["UC-18: Search Payment Reference & Full Lifecycle Audit (FR-20, FR-25)"]
+            UC19["UC-19: View Daily Totals & Biller Failure Analytics (FR-28)"]
+        end
+
+        subgraph M6["6. Biller Integration Module"]
+            UC20["UC-20: Dispatch Payment via Protocol Adapter (FR-15)"]
+            UC21["UC-21: Re-query Unknown Payment at 1m, 5m, 15m (FR-13)"]
+            UC22["UC-22: Receive & Deduplicate Async Webhook Callback (FR-14)"]
+        end
+
+        subgraph M7["7. Notifications Module"]
+            UC23["UC-23: Send SMS & Push Receipts with 3-Retry Policy (FR-22, FR-23)"]
+        end
+
+        subgraph M8["8. Reconciliation Module"]
+            UC24["UC-24: Ingest Nightly Settlement File & Flag Discrepancies (FR-26)"]
+        end
+    end
+
+    subgraph SecondaryActors["External Systems & Schedulers"]
+        ElectroCo["ElectroCo (REST/JSON v1 & v2)"]
+        AquaCo["AquaCo (SOAP/XML)"]
+        TopUpNet["TopUpNet (Async REST + Callback)"]
+        NetCo["NetCo (Daily Batch CSV)"]
+        NotifGW["SMS / Push / Email Gateway"]
+        Scheduler["Retry & Nightly Cron Scheduler"]
+    end
+
+    Customer --> UC1
+    Customer --> UC3
+    Customer --> UC4
+    Customer --> UC6
+    Customer --> UC13
+    Customer --> UC14
+    Customer --> UC17
+
+    Agent --> UC3
+    Agent --> UC4
+    Agent --> UC13
+    Agent --> UC15
+
+    Support --> UC2
+    Support --> UC5
+    Support --> UC17
+    Support --> UC18
+
+    Admin --> UC2
+    Admin --> UC7
+    Admin --> UC10
+    Admin --> UC19
+
+    Finance --> UC18
+    Finance --> UC24
+
+    UC13 -. includes .-> UC8
+    UC13 -. includes .-> UC20
+    UC14 -. includes .-> UC8
+    UC14 -. includes .-> UC11
+    UC14 -. includes .-> UC12
+    UC14 -. includes .-> UC20
+    UC14 -. includes .-> UC23
+    UC15 -. includes .-> UC14
+    UC15 -. extends on completion .-> UC9
+    UC20 -. extends on refusal .-> UC16
+    UC20 -. extends on 10s timeout .-> UC21
+    UC16 -. includes .-> UC23
+
+    UC20 --> ElectroCo
+    UC20 --> AquaCo
+    UC20 --> TopUpNet
+    UC20 --> NetCo
+    TopUpNet --> UC22
+    UC23 --> NotifGW
+    Scheduler --> UC21
+    Scheduler --> UC24
+    ElectroCo --> UC24
+    AquaCo --> UC24
+    NetCo --> UC24

@@ -1,0 +1,35 @@
+flowchart TB
+    subgraph DevWorkflow["Developer Workflow & Branch Governance (Protected main)"]
+        Dev["Developer Feature Branch (feat/*, docs/*, fix/*)"]
+        PR["Pull Request + Mandatory Peer Review + AI Commit Disclosure"]
+        Main["Protected main Branch & Git Tag (phase-1 / final)"]
+    end
+
+    subgraph GitHubActions["GitHub Actions Automated CI/CD Pipeline (.github/workflows/ci.yml)"]
+        JobLint["Job 1: Lint & Security Gate (Ruff check, Ruff format, Bandit S rules, Zero Float Check)"]
+        JobTest["Job 2: Unit, Integration & Hard-Case Tests (Pytest + Live Postgres 16 Container, Coverage >= 70%)"]
+        JobBuild["Job 3: Container Build Verification (docker build app & mock-billers)"]
+        JobDeploy["Job 4 (Phase 2 main): Local Deploy + /health Probe + Rollback Guard"]
+    end
+
+    subgraph DockerStack["Docker Compose Local Runtime (paylink-network)"]
+        AppC["PayLink API Container (Python 3.12-slim / FastAPI / Non-Root)\nPort 8000: /health, /docs, /catalog, /api/v1/*"]
+        DBC[("PostgreSQL 16 Alpine Container\nPort 5432: 17 Tables, NUMERIC(14,2)\nVolume: pgdata | Health: pg_isready")]
+        MockC["Mock Billers Container\nPort 8001: ElectroCo v1/v2, AquaCo SOAP, TopUpNet Async"]
+        BrokerC["Phase 2 Evolution: Message Broker / Event Bus\n(Decoupled Notifications & Nightly Reconciliation Workers)"]
+    end
+
+    Dev --> PR
+    PR --> JobLint
+    JobLint --> JobTest
+    JobTest --> JobBuild
+    JobBuild -->|All Green + Peer Approval| Main
+    Main --> JobDeploy
+    JobDeploy --> AppC
+    JobDeploy --> DBC
+    JobDeploy --> MockC
+
+    AppC -- "SQLAlchemy 2.0 ACID + SELECT FOR UPDATE" --> DBC
+    AppC -- "10s Timeout + HMAC-SHA256 + X-Correlation-ID" --> MockC
+    MockC -- "Async Callback: POST /api/v1/callbacks/topupnet" --> AppC
+    AppC -. "Phase 2 Event-Driven Split" .-> BrokerC

@@ -1,0 +1,62 @@
+stateDiagram-v2
+    direction TB
+
+    [*] --> Initiated : Customer or Agent submits payment request (Idempotency-Key validated)
+
+    state Initiated {
+        [*] --> RunningFraudAndBalanceChecks
+        RunningFraudAndBalanceChecks : Server-side Fee Calculation + Fraud Chain + Available Balance Check
+    }
+
+    Initiated --> FundsHeld : Fraud checks pass AND wallet has enough funds (Place Hold in Ledger)
+    Initiated --> Rejected : Fraud check fails (blocked / limits / velocity) OR insufficient funds
+
+    state FundsHeld {
+        [*] --> FundsReservedInLedger
+        FundsReservedInLedger : Total (Bill + Fee) moved from AVAILABLE to HELD ledger bucket
+    }
+
+    FundsHeld --> SentToBiller : Request dispatched to Biller Adapter with unique reference
+
+    state SentToBiller {
+        [*] --> AwaitingBillerResponse
+        AwaitingBillerResponse : Live biller timeout = 10s (ElectroCo / AquaCo / TopUpNet)
+    }
+
+    SentToBiller --> Completed : Biller confirms payment (Capture Hold + Credit Fee & Agent Commission)
+    SentToBiller --> Failed : Biller explicitly refuses payment (e.g. AquaCo error code)
+    SentToBiller --> Unknown : No answer within 10s timeout OR async pending without callback
+
+    state Unknown {
+        [*] --> HoldingFundsPendingVerification
+        HoldingFundsPendingVerification : STRICT RULE — Never auto-refund while Unknown! Re-query at 1m, 5m, 15m then wait for Nightly Reconciliation
+    }
+
+    Unknown --> Completed : Biller later confirms via Async Callback, Retry Query, or Settlement File (Capture Hold)
+    Unknown --> Failed : Biller later refuses OR Nightly Reconciliation confirms no payment received
+
+    state Failed {
+        [*] --> PendingHoldRelease
+        PendingHoldRelease : Biller confirmed non-payment, prepare atomic hold reversal
+    }
+
+    Failed --> Refunded : Hold released back to wallet AVAILABLE ledger bucket (SMS & Push sent)
+
+    state Completed {
+        [*] --> SettledFinal
+        SettledFinal : FINAL STATE — Immutable (Post-completion dispute uses separate RefundRequest workflow)
+    }
+
+    state Rejected {
+        [*] --> DeniedFinal
+        DeniedFinal : FINAL STATE — Zero funds held or moved
+    }
+
+    state Refunded {
+        [*] --> ReleasedFinal
+        ReleasedFinal : FINAL STATE — Held money returned to customer available balance
+    }
+
+    Completed --> [*]
+    Rejected --> [*]
+    Refunded --> [*]
