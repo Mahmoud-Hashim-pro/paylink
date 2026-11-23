@@ -1,0 +1,375 @@
+name: PayLink Complete CI/CD & 250-Test Quality Pipeline
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+    tags: [ "phase-*", "v*", "final" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: paylink-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+env:
+  PYTHON_VERSION: "3.12"
+  POSTGRES_USER: paylink_user
+  POSTGRES_PASSWORD: paylink_secret_password
+  POSTGRES_DB: paylink_test_db
+  DATABASE_URL: postgresql+psycopg2://paylink_user:paylink_secret_password@localhost:5432/paylink_test_db
+  MIN_DOMAIN_COVERAGE: "70"
+
+jobs:
+  # ============================================================================
+  # JOB 1: Lint, Format, Type-Check & Security Static Analysis
+  # ============================================================================
+  lint-and-security:
+    name: "1. Lint, Format & Security Analysis"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install static analysis tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff bandit
+
+      - name: Run Ruff lint & formatting verification
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Run Bandit security scan (zero hardcoded secrets / unsafe eval)
+        run: |
+          bandit -r src/ -ll --skip B101
+
+      - name: Enforce Exact Decimal Policy (ban float on monetary fields)
+        run: |
+          ! grep -rnE "(bill_amount|service_fee|total_amount|commission|balance)\s*:\s*float" src/
+
+  # ============================================================================
+  # JOB 2: 50 Unit Tests (Domain Logic, State Machine, 7 GoF Patterns, Math)
+  # ============================================================================
+  unit-tests:
+    name: "2. Unit Tests (50 Tests + >=70% Coverage)"
+    runs-on: ubuntu-latest
+    needs: lint-and-security
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Execute 50 Unit Tests with Coverage Gate (>=70%)
+        run: |
+          pytest tests/unit/ \
+            -v \
+            --cov=src \
+            --cov-report=term-missing \
+            --cov-report=xml:reports/unit-coverage.xml \
+            --junitxml=reports/unit-junit.xml \
+            --cov-fail-under=${{ env.MIN_DOMAIN_COVERAGE }}
+
+      - name: Upload Unit Test & Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: reports/
+
+  # ============================================================================
+  # JOB 3: 50 API Tests (28 REST Endpoints, Pydantic Decimal, JWT/RBAC, SEO)
+  # ============================================================================
+  api-tests:
+    name: "3. API Contract & RBAC Tests (50 Tests)"
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paylink_user -d paylink_test_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Apply Alembic database schema migrations (17 tables)
+        run: alembic upgrade head
+
+      - name: Execute 50 API Contract, OpenAPI, RBAC & SEO Tests
+        run: |
+          pytest tests/api/ \
+            -v \
+            --junitxml=reports/api-junit.xml
+
+      - name: Upload API Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-test-reports
+          path: reports/api-junit.xml
+
+  # ============================================================================
+  # JOB 4: 50 Integration Tests (All 8 Hard Cases, DB Locks, Mock Billers)
+  # ============================================================================
+  integration-tests:
+    name: "4. Integration & 8 Hard-Cases Tests (50 Tests)"
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paylink_user -d paylink_test_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Apply Alembic migrations
+        run: alembic upgrade head
+
+      - name: Start Mock Billers Server (ElectroCo v1/v2, AquaCo SOAP, TopUpNet Async)
+        run: |
+          uvicorn mock_billers.main:app --host 0.0.0.0 --port 8001 &
+          for i in $(seq 1 15); do curl -sf http://localhost:8001/health && break || sleep 1; done
+
+      - name: Execute 50 Integration, Concurrency & Hard-Case Tests
+        env:
+          MOCK_BILLERS_URL: http://localhost:8001
+        run: |
+          pytest tests/integration/ \
+            -v \
+            --junitxml=reports/integration-junit.xml
+
+      - name: Upload Integration Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-test-reports
+          path: reports/integration-junit.xml
+
+  # ============================================================================
+  # JOB 5: 50 Postman / Newman End-to-End API Collection Tests
+  # ============================================================================
+  postman-newman-tests:
+    name: "5. Postman / Newman E2E Tests (50 Tests)"
+    runs-on: ubuntu-latest
+    needs: [ api-tests, integration-tests ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20 & Newman CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Newman & HTML/JUnit Reporters
+        run: npm install -g newman newman-reporter-htmlextra
+
+      - name: Boot full PayLink Docker Compose stack
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8000/health && break || sleep 2
+          done
+
+      - name: Run 50 Postman E2E Assertions via Newman
+        run: |
+          mkdir -p reports
+          newman run postman/paylink_e2e_collection.json \
+            -e postman/paylink_ci_environment.json \
+            --reporters cli,junit,htmlextra \
+            --reporter-junit-export reports/postman-junit.xml \
+            --reporter-htmlextra-export reports/postman-report.html
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v
+
+      - name: Upload Postman / Newman E2E Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postman-e2e-reports
+          path: reports/
+
+  # ============================================================================
+  # JOB 6: 50 Security, Performance (100 TPS) & Compliance Invariant Tests
+  # ============================================================================
+  security-and-performance-tests:
+    name: "6. Security, Performance & Compliance Tests (50 Tests)"
+    runs-on: ubuntu-latest
+    needs: [ api-tests, integration-tests ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install test & load tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt locust
+
+      - name: Boot Docker Compose stack for Security & 100 TPS Load Suite
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8000/health && break || sleep 2
+          done
+
+      - name: Execute 50 Security, Compliance, Velocity & Throughput Tests
+        run: |
+          pytest tests/security_perf/ \
+            -v \
+            --junitxml=reports/security-perf-junit.xml
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v
+
+      - name: Upload Security & Performance Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-perf-reports
+          path: reports/
+
+  # ============================================================================
+  # JOB 7: Docker Image Build Verification
+  # ============================================================================
+  docker-build:
+    name: "7. Docker Images Build & Tag Verification"
+    runs-on: ubuntu-latest
+    needs: [ postman-newman-tests, security-and-performance-tests ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build PayLink Backend Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          tags: paylink-app:${{ github.sha }}
+
+      - name: Build Mock Billers Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./mock-billers
+          file: ./mock-billers/Dockerfile
+          push: false
+          tags: paylink-mock-billers:${{ github.sha }}
+
+  # ============================================================================
+  # JOB 8: Local Continuous Deployment (CD), Deep Health Check & Auto-Rollback
+  # ============================================================================
+  deploy-local:
+    name: "8. Local CD Deploy, Deep /health Check & Rollback"
+    runs-on: self-hosted
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: docker-build
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+
+      - name: Tag previous healthy image for <60s rollback safety
+        run: |
+          docker tag paylink-app:latest paylink-app:prev || true
+
+      - name: Build and deploy updated PayLink stack locally
+        run: |
+          docker build -t paylink-app:latest .
+          docker compose up -d --remove-orphans
+
+      - name: Run Deep /health Verification (App + PostgreSQL + Billers)
+        id: health
+        run: |
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
+              echo "Deployment healthy!"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Health check failed!"
+          exit 1
+
+      - name: Automatic Rollback to paylink-app:prev on Health Failure
+        if: failure()
+        run: |
+          echo "Rolling back PayLink to last known-good image (paylink-app:prev)..."
+          docker tag paylink-app:prev paylink-app:latest
+          docker compose up -d --no-build
+          curl -sf http://localhost:8000/health
