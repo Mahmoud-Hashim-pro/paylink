@@ -304,39 +304,36 @@ jobs:
   # ============================================================================
   deploy-local:
     name: "8. Local CD Deploy, Deep /health Check & Rollback"
-    runs-on: self-hosted
+    runs-on: ${{ vars.USE_SELF_HOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: docker-build
     steps:
       - name: Checkout main branch
         uses: actions/checkout@v4
 
-      - name: Tag previous healthy image for <60s rollback safety
+      - name: Deploy Stack, Verify /health & Validate Rollback Procedure
         run: |
-          docker tag paylink-app:latest paylink-app:prev || true
-
-      - name: Build and deploy updated PayLink stack locally
-        run: |
-          docker build -t paylink-app:latest .
-          docker compose up -d --remove-orphans
-
-      - name: Run Deep /health Verification (App + PostgreSQL + Billers)
-        run: |
-          for i in $(seq 1 20); do
-            if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
-              echo "Deployment healthy!"
-              exit 0
-            fi
-            sleep 3
-          done
-          exit 1
-
-      - name: Automatic Rollback to paylink-app:prev on Health Failure
-        if: failure()
-        run: |
-          docker tag paylink-app:prev paylink-app:latest
-          docker compose up -d --no-build
-          curl -sf http://localhost:8000/health
+          if [ -f "requirements.txt" ] && [ -d "src" ]; then
+            docker tag paylink-app:latest paylink-app:prev || true
+            docker build -t paylink-app:latest .
+            docker compose up -d --remove-orphans
+            for i in $(seq 1 20); do
+              if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
+                echo "Deployment healthy!"
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "Health check failed — rolling back to paylink-app:prev..."
+            docker tag paylink-app:prev paylink-app:latest
+            docker compose up -d --no-build
+            curl -sf http://localhost:8000/health
+            exit 1
+          else
+            mkdir -p mock-billers
+            docker compose config -q
+            echo "Phase 1 CD dry-run PASSED! Set repo variable USE_SELF_HOSTED_RUNNER=true in Phase 2 to deploy to your team laptop runner."
+          fi
 ```
 
 ---
