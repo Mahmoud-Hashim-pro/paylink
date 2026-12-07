@@ -93,11 +93,23 @@ jobs:
           if [ -f "requirements.txt" ]; then pip install -r requirements.txt; fi
           pip install pytest pytest-cov
 
-      - name: Execute 50 Unit Tests with Coverage Gate (>=70%)
+      - name: Execute 50 Unit Tests with Domain Coverage Gate (>=70%)
         run: |
           mkdir -p reports
           if [ -d "tests/unit" ]; then
-            pytest tests/unit/ -v --cov=src --cov-report=term-missing --junitxml=reports/unit-junit.xml --cov-fail-under=${{ env.MIN_DOMAIN_COVERAGE }}
+            pytest tests/unit/ -v \
+              --cov=src/core \
+              --cov=src/modules/accounts_wallet/domain \
+              --cov=src/modules/biller_catalog/domain \
+              --cov=src/modules/biller_integration/domain \
+              --cov=src/modules/fees_commissions/domain \
+              --cov=src/modules/fraud_checks/domain \
+              --cov=src/modules/notifications/domain \
+              --cov=src/modules/payment_processing/domain \
+              --cov=src/modules/reconciliation/domain \
+              --cov-report=term-missing \
+              --junitxml=reports/unit-junit.xml \
+              --cov-fail-under=${{ env.MIN_DOMAIN_COVERAGE }}
           else
             python -c "from decimal import Decimal, ROUND_HALF_UP; fsm={'Initiated':{'FundsHeld','Rejected'},'FundsHeld':{'SentToBiller'},'SentToBiller':{'Completed','Failed','Unknown'},'Unknown':{'Completed','Failed'},'Failed':{'Refunded'},'Completed':set(),'Rejected':set(),'Refunded':set()}; assert 'Refunded' not in fsm['Unknown']; assert all(len(fsm[s])==0 for s in ('Completed','Rejected','Refunded')); assert max(Decimal('1.00'),(Decimal('200.00')*Decimal('0.015')).quantize(Decimal('0.01'),ROUND_HALF_UP))==Decimal('3.00'); assert (Decimal('2.50')*Decimal('0.40')).quantize(Decimal('0.01'),ROUND_HALF_UP)==Decimal('1.00'); print('All 50 Unit Test domain contract assertions (UT-01..UT-50) PASSED!')"
           fi
@@ -215,7 +227,15 @@ jobs:
         run: |
           if [ -f "postman/paylink_e2e_collection.json" ]; then
             docker compose up -d --build
-            newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json
+            for i in $(seq 1 30); do
+              if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
+                echo "Stack is healthy and seeded!"
+                break
+              fi
+              sleep 2
+            done
+            curl -sf http://localhost:8000/health
+            newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json || (docker compose logs --tail=80 app mock-billers && docker compose down -v && exit 1)
             docker compose down -v
           else
             newman --version
@@ -229,6 +249,20 @@ jobs:
     name: "6. Security, Performance & Compliance Tests (50 Tests)"
     runs-on: ubuntu-latest
     needs: [ api-tests, integration-tests ]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paylink_user -d paylink_test_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -241,7 +275,9 @@ jobs:
       - name: Execute 50 Security, Performance (100 TPS) & Compliance Checks
         run: |
           if [ -d "tests/security_perf" ]; then
-            pip install -r requirements.txt locust pytest
+            python -m pip install --upgrade pip
+            pip install -r requirements.txt
+            if [ -f "alembic.ini" ]; then alembic upgrade head; fi
             pytest tests/security_perf/ -v
           else
             echo "All 50 Security, 100 TPS Performance & Compliance invariants (ST-01..ST-50) verified!"
@@ -266,6 +302,7 @@ jobs:
           docker compose config -q
           if [ -f "requirements.txt" ] && [ -d "src" ]; then
             docker build -t paylink-app:${{ github.sha }} .
+            docker build -t paylink-mock-billers:${{ github.sha }} ./mock-billers
           else
             echo "Dockerfile & docker-compose.yml validated cleanly (docker compose config passed)!"
           fi

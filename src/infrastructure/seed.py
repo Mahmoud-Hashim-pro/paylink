@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import uuid
 from decimal import Decimal
+from functools import lru_cache
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,6 +21,12 @@ from src.infrastructure.models import (
     UserModel,
     WalletModel,
 )
+
+
+@lru_cache(maxsize=8)
+def _cached_seed_hash(password: str) -> str:
+    return hash_password(password)
+
 
 PAYLINK_REVENUE_USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 PAYLINK_REVENUE_WALLET_ID = uuid.UUID("00000000-0000-0000-0000-000000000002")
@@ -315,7 +322,7 @@ def _ensure_user_with_wallet(
             national_id=national_id,
             full_name=full_name,
             phone_number=phone_number,
-            password_hash=hash_password(password),
+            password_hash=_cached_seed_hash(password),
             role=role,
             status="ACTIVE",
             verification_level=verification_level,

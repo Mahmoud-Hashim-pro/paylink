@@ -569,6 +569,7 @@ class PaymentProcessingService:
                 payment_row.biller_reference = biller_resp.biller_reference
                 http_status = 202
 
+            db.flush()
             avail_after, held_after = compute_wallet_balances(db, payer_wallet.id)
             receipt_payload: dict[str, Any] = {
                 "payment_id": str(payment_row.id),

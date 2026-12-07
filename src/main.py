@@ -63,11 +63,21 @@ def create_app(
     configure_logging()
     cfg = settings or get_settings()
 
+    owned_http_client = http_client is None
+    shared_http = http_client or httpx.Client(
+        limits=httpx.Limits(max_connections=100, max_keepalive_connections=50),
+        timeout=10.0,
+    )
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         if auto_bootstrap_db:
             _bootstrap_database()
-        yield
+        try:
+            yield
+        finally:
+            if owned_http_client:
+                shared_http.close()
 
     application = FastAPI(
         title=cfg.app_name,
@@ -91,13 +101,13 @@ def create_app(
         session_factory=None,
         gateway_url=cfg.mock_billers_url,
         max_retries=cfg.notification_max_retries,
-        http_client=http_client,
+        http_client=shared_http,
     )
     push_observer = PushNotificationObserver(
         session_factory=None,
         gateway_url=cfg.mock_billers_url,
         max_retries=cfg.notification_max_retries,
-        http_client=http_client,
+        http_client=shared_http,
     )
     local_bus.subscribe(sms_observer)
     local_bus.subscribe(push_observer)
@@ -109,9 +119,9 @@ def create_app(
     wallet_service = AccountsWalletService()
     fee_service = FeeCommissionService()
     fraud_service = FraudEvaluationService()
-    adapter_factory = BillerAdapterFactory(settings=cfg, http_client=http_client)
+    adapter_factory = BillerAdapterFactory(settings=cfg, http_client=shared_http)
 
-    application.state.http_client = http_client
+    application.state.http_client = shared_http
     application.state.event_bus = event_bus
     application.state.adapter_factory = adapter_factory
     application.state.payment_service = PaymentProcessingService(

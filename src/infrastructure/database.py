@@ -6,7 +6,7 @@ from collections.abc import Generator
 
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from src.core.config import get_settings
 
@@ -27,7 +27,7 @@ def build_engine(database_url: str | None = None) -> Engine:
                 future=True,
             )
         else:
-            engine = create_engine(url, connect_args=connect_args, future=True)
+            engine = create_engine(url, connect_args=connect_args, poolclass=NullPool, future=True)
 
         @event.listens_for(engine, "connect")
         def _set_sqlite_pragmas(dbapi_conn: object, _record: object) -> None:
@@ -42,8 +42,8 @@ def build_engine(database_url: str | None = None) -> Engine:
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=20,
-        max_overflow=30,
+        pool_size=30,
+        max_overflow=70,
         future=True,
     )
 
