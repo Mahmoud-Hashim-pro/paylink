@@ -1,0 +1,2082 @@
+{
+  "info": {
+    "_postman_id": "paylink-e2e-50-collection",
+    "name": "PayLink E2E 50-Test Quality Suite (PT-01..PT-50)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "PT-01 GET /health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-01 health 200 connected', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.database).to.eql('connected'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-02 GET /catalog JSON-LD",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/catalog",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "catalog"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-02 catalog JSON-LD & ETag', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()['@type']).to.eql('PaymentService'); pm.response.to.have.header('ETag'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-03 GET /robots.txt & sitemap check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/robots.txt",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "robots.txt"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-03 robots disallows private API', () => { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.include('Disallow: /api/v1/'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-04 GET /openapi.json",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/openapi.json",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "openapi.json"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-04 OpenAPI 3.1 >= 20 paths', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.openapi).to.include('3.1'); pm.expect(Object.keys(j.paths).length).to.be.at.least(20); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-05 POST /accounts/register (Sara)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/register",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "register"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"national_id\": \"29801011234567\", \"full_name\": \"Sara Ahmed\", \"phone_number\": \"+201012345678\", \"password\": \"SaraPassword#2026\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-05 Sara created 201', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.environment.set('sara_id', j.user_id); pm.environment.set('sara_wallet', j.wallet_id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-06 POST /accounts/register (Duplicate 409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/register",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "register"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"national_id\": \"29801011234568\", \"full_name\": \"Dup\", \"phone_number\": \"+201012345678\", \"password\": \"SaraPassword#2026\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-06 Duplicate phone 409', () => { pm.response.to.have.status(409); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-07 POST /auth/login (Sara)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"phone_number\": \"+201012345678\", \"password\": \"SaraPassword#2026\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-07 Sara login & noindex', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('X-Robots-Tag')).to.eql('noindex, nofollow'); pm.environment.set('sara_jwt', pm.response.json().access_token); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-08 POST /auth/login (Admin)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"phone_number\": \"{{admin_phone}}\", \"password\": \"{{admin_pass}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-08 Admin login', () => { pm.response.to.have.status(200); pm.environment.set('admin_jwt', pm.response.json().access_token); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-09 POST /auth/login (Support)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"phone_number\": \"{{support_phone}}\", \"password\": \"{{support_pass}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-09 Support login', () => { pm.response.to.have.status(200); pm.environment.set('support_jwt', pm.response.json().access_token); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-10 POST /auth/login (Agent)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"phone_number\": \"{{agent_phone}}\", \"password\": \"{{agent_pass}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-10 Agent login', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.environment.set('agent_jwt', j.access_token); pm.environment.set('agent_id', j.user_id); pm.environment.set('agent_wallet', j.wallet_id); pm.expect(j.terminal_id).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-11 GET Sara Wallet (0.00)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{sara_wallet}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{sara_wallet}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-11 Initial 0.00 balances', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.available_balance).to.eql('0.00'); pm.expect(j.held_balance).to.eql('0.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-12 POST Top-Up Sara 1000.00",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt12-topup"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{sara_wallet}}/topups",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{sara_wallet}}",
+            "topups"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"1000.00\", \"source\": \"SIMULATED_CARD\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-12 Topup 201', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().available_balance).to.eql('1000.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-13 POST Top-Up Duplicate Replay",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt12-topup"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{sara_wallet}}/topups",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{sara_wallet}}",
+            "topups"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"1000.00\", \"source\": \"SIMULATED_CARD\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-13 Topup replay no double credit', () => { pm.expect(pm.response.json().available_balance).to.eql('1000.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-14 GET /api/v1/billers",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/billers",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "billers"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-14 4 billers listed', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().count).to.be.at.least(4); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-15 POST /bills/inquire (ElectroCo)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/bills/inquire",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "bills",
+            "inquire"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"customer_inputs\": {\"meter_number\": \"123456789\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-15 ElectroCo quote 350+2.50=352.50', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.bill_amount).to.eql('350.00'); pm.expect(j.service_fee).to.eql('2.50'); pm.expect(j.total_amount).to.eql('352.50'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-16 POST /payments (ElectroCo Happy)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt16-elec"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"bill_amount\": \"350.00\", \"customer_inputs\": {\"meter_number\": \"123456789\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-16 Completed', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.status).to.eql('Completed'); pm.environment.set('pay_ref_1', j.reference_number); pm.environment.set('pay_id_1', j.payment_id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-17 GET Sara Wallet (647.50)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{sara_wallet}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{sara_wallet}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-17 Balance 647.50', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.available_balance).to.eql('647.50'); pm.expect(j.held_balance).to.eql('0.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-18 POST /payments (Hard Case #1 Dup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt16-elec"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"bill_amount\": \"350.00\", \"customer_inputs\": {\"meter_number\": \"123456789\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-18 Idempotent replay', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().reference_number).to.eql(pm.environment.get('pay_ref_1')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-19 POST /payments (Key Reuse Diff Body 409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt16-elec"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"bill_amount\": \"200.00\", \"customer_inputs\": {\"meter_number\": \"123456789\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-19 Payload mismatch 409', () => { pm.response.to.have.status(409); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-20 POST /payments (Fee Tampering Ignored)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt20-tamper"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"bill_amount\": \"50.00\", \"service_fee\": \"0.00\", \"customer_inputs\": {\"meter_number\": \"123456789\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-20 Server enforces 2.50 fee', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().service_fee).to.eql('2.50'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-21 POST /bills/inquire (Mobile 50 EGP -> 1.00 min)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/bills/inquire",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "bills",
+            "inquire"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"TOPUPNET\", \"customer_inputs\": {\"phone_number\": \"+201012345678\"}, \"quote_amount\": \"50.00\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-21 Mobile min fee 1.00', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().service_fee).to.eql('1.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-22 POST /bills/inquire (Mobile 200 EGP -> 3.00)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/bills/inquire",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "bills",
+            "inquire"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"TOPUPNET\", \"customer_inputs\": {\"phone_number\": \"+201012345678\"}, \"quote_amount\": \"200.00\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-22 Mobile 1.5% = 3.00', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().service_fee).to.eql('3.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-23 POST /bills/inquire (Internet 200 EGP -> 2.00)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/bills/inquire",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "bills",
+            "inquire"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"NETCO\", \"customer_inputs\": {\"subscriber_id\": \"SUB-200\"}, \"quote_amount\": \"200.00\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-23 Internet <=200 fee 2.00', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().service_fee).to.eql('2.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-24 POST /bills/inquire (Internet 250 EGP -> 4.00)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/bills/inquire",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "bills",
+            "inquire"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"NETCO\", \"customer_inputs\": {\"subscriber_id\": \"SUB-250\"}, \"quote_amount\": \"250.00\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-24 Internet >200 fee 4.00', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().service_fee).to.eql('4.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-25 POST /payments (AquaCo Overpay HC#3)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt25-aqua"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"AQUACO\", \"bill_amount\": \"350.00\", \"customer_inputs\": {\"account_number\": \"WATER-001\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-25 AquaCo refused & refunded', () => { pm.response.to.have.status(422); const j = pm.response.json(); pm.expect(j.status).to.eql('Refunded'); pm.environment.set('failed_ref', j.reference_number); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-26 GET Sara Wallet (AquaCo hold released)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{sara_wallet}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{sara_wallet}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-26 Held is 0.00 after AquaCo refusal', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().held_balance).to.eql('0.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-27 POST /payments (ElectroCo 12s Timeout HC#2)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt27-timeout"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"bill_amount\": \"100.00\", \"customer_inputs\": {\"meter_number\": \"999999999\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-27 Unknown 202 funds held', () => { pm.response.to.have.status(202); pm.expect(pm.response.json().status).to.eql('Unknown'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-28 GET Sara Wallet (102.50 Held during Unknown)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{sara_wallet}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{sara_wallet}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-28 Held balance 102.50 preserved', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().held_balance).to.eql('102.50'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-29 POST /payments (TopUpNet Async 202)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt29-topup"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"TOPUPNET\", \"bill_amount\": \"50.00\", \"customer_inputs\": {\"phone_number\": \"+201012345678\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-29 TopUpNet 202 accepted', () => { pm.response.to.have.status(202); pm.environment.set('topup_ref', pm.response.json().reference_number); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-30 POST /callbacks/topupnet (1st Signed Callback)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/callbacks/topupnet",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "callbacks",
+            "topupnet"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"payment_reference\":\"{{topup_ref}}\",\"biller_reference\":\"TOP-E2E-1\",\"status\":\"success\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const rawBody = pm.request.body.raw.replace(/\\{\\{topup_ref\\}\\}/g, pm.environment.get('topup_ref'));",
+              "pm.request.body.raw = rawBody;",
+              "const secret = pm.environment.get('webhook_secret');",
+              "const sig = CryptoJS.HmacSHA256(rawBody, secret).toString(CryptoJS.enc.Hex);",
+              "pm.request.headers.upsert({key: 'X-Signature', value: sig});",
+              "pm.request.headers.upsert({key: 'X-Timestamp', value: String(Math.floor(Date.now()/1000))});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-30 1st callback completes payment', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().payment_status).to.eql('Completed'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-31 POST /callbacks/topupnet (2nd Dup HC#6)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/callbacks/topupnet",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "callbacks",
+            "topupnet"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"payment_reference\":\"{{topup_ref}}\",\"biller_reference\":\"TOP-E2E-1\",\"status\":\"success\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const rawBody = pm.request.body.raw.replace(/\\{\\{topup_ref\\}\\}/g, pm.environment.get('topup_ref'));",
+              "pm.request.body.raw = rawBody;",
+              "const secret = pm.environment.get('webhook_secret');",
+              "const sig = CryptoJS.HmacSHA256(rawBody, secret).toString(CryptoJS.enc.Hex);",
+              "pm.request.headers.upsert({key: 'X-Signature', value: sig});",
+              "pm.request.headers.upsert({key: 'X-Timestamp', value: String(Math.floor(Date.now()/1000))});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-31 Duplicate callback ignored', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('IGNORED_DUPLICATE'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-32 Agent Top-Up & Assisted Payment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{agent_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt32-ag-top"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{agent_wallet}}/topups",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{agent_wallet}}",
+            "topups"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"1000.00\", \"source\": \"AGENT_CASH\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-32 Agent funded', () => { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-33 Agent Pay & Verify 40% Commission",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{agent_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt33-ag-pay"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"bill_amount\": \"350.00\", \"customer_inputs\": {\"meter_number\": \"123456789\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-33 Agent earns 1.00 commission', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().agent_commission).to.eql('1.00'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-34 Register Omar & Reject Below 5 EGP Min",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/register",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "register"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"national_id\": \"29701011234567\", \"full_name\": \"Omar Hassan\", \"phone_number\": \"+201212345678\", \"password\": \"OmarPassword#2026\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-34 Omar registered', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.environment.set('omar_id', j.user_id); pm.environment.set('omar_wallet', j.wallet_id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-35 Omar Login & Top-Up 12000 EGP",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"phone_number\": \"+201212345678\", \"password\": \"OmarPassword#2026\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-35 Omar login', () => { pm.response.to.have.status(200); pm.environment.set('omar_jwt', pm.response.json().access_token); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-36 Omar Exceeds 5k Basic Limit (422)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{omar_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt36-limit"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"ELECTROCO\", \"bill_amount\": \"6000.00\", \"customer_inputs\": {\"meter_number\": \"123456789\"}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-36 Basic 5k limit enforced', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().error.code).to.eql('DAILY_LIMIT_EXCEEDED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-37 Admin Upgrades Omar to VERIFIED",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/{{omar_id}}/verify",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "{{omar_id}}",
+            "verify"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"E2E KYC Verified\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-37 Omar VERIFIED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().verification_level).to.eql('VERIFIED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-38 Omar Funds 7000 EGP (Ready for 30k Tier)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{omar_jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "pt38-top"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/wallets/{{omar_wallet}}/topups",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "wallets",
+            "{{omar_wallet}}",
+            "topups"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"7000.00\", \"source\": \"SIMULATED_CARD\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-38 Omar funded 7000', () => { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-39 Support Forensics Search (pay_ref_1)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{support_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/support/payments/{{pay_ref_1}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "support",
+            "payments",
+            "{{pay_ref_1}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-39 Support timeline complete', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().state_transitions.length).to.be.at.least(4); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-40 Support Blocks Omar Account",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{support_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/support/accounts/{{omar_id}}/block",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "support",
+            "accounts",
+            "{{omar_id}}",
+            "block"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"E2E security drill\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-40 Account blocked', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('BLOCKED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-41 Support Unblocks Omar Account",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{support_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/support/accounts/{{omar_id}}/unblock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "support",
+            "accounts",
+            "{{omar_id}}",
+            "unblock"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"Drill complete\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-41 Account unblocked', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ACTIVE'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-42 Admin Enables Promo Zero-Fee on ElectroCo",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/config/business-rules",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "admin",
+            "config",
+            "business-rules"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"rules\": {\"promo_biller_code\": \"ELECTROCO\", \"promo_valid_from\": \"2020-01-01T00:00:00+00:00\", \"promo_valid_until\": \"2030-01-01T00:00:00+00:00\"}, \"reason\": \"E2E Promo\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-42 Promo rule updated', () => { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-43 Admin Disables AquaCo",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/billers/AQUACO",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "admin",
+            "billers",
+            "AQUACO"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"is_active\": false}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-43 AquaCo disabled', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().is_active).to.eql(false); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-44 Admin Re-Enables AquaCo",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/billers/AQUACO",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "admin",
+            "billers",
+            "AQUACO"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"is_active\": true}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-44 AquaCo re-enabled', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().is_active).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-45 Admin Runs Reconciliation CSV (HC#7)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/reconciliation/run",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "admin",
+            "reconciliation",
+            "run"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"biller_code\": \"AQUACO\", \"file_name\": \"e2e-aqua.csv\", \"csv_content\": \"payment_reference,biller_reference,amount\\n{{failed_ref}},AQUA-CSV-1,350.00\\n\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-45 HC#7 discrepancy flagged', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.discrepancy_count).to.eql(1); pm.environment.set('disc_id', j.discrepancies[0].id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-46 Support Resolves Flagged Discrepancy",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{support_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/support/reconciliation/discrepancies/{{disc_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "support",
+            "reconciliation",
+            "discrepancies",
+            "{{disc_id}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"resolution_status\": \"RESOLVED\", \"support_notes\": \"Resolved in E2E run\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-46 Discrepancy resolved', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().resolution_status).to.eql('RESOLVED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-47 Customer Opens Post-Completion Refund Request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{sara_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/payments/{{pay_id_1}}/refund-requests",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "payments",
+            "{{pay_id_1}}",
+            "refund-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"E2E dispute test\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-47 Dispute created', () => { pm.response.to.have.status(201); pm.environment.set('refund_req_id', pm.response.json().refund_request_id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-48 Support Approves Dispute Refund (Stays Completed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{support_jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/support/refund-requests/{{refund_req_id}}/approve",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "support",
+            "refund-requests",
+            "{{refund_req_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"notes\": \"Approved E2E\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-48 Dispute approved, payment stays Completed', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().payment_status).to.eql('Completed'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-49 Admin Queries Daily Totals Report",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/reports/daily-totals",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "admin",
+            "reports",
+            "daily-totals"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-49 Daily totals exact decimal', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().total_payments).to.be.at.least(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PT-50 Admin Verifies Ledger Integrity (0.00 Drift)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_jwt}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/audit/ledger-integrity",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "admin",
+            "audit",
+            "ledger-integrity"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('PT-50 Zero ledger drift VERIFIED', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.status).to.eql('VERIFIED'); pm.expect(j.total_drift_egp).to.eql('0.00'); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

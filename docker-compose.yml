@@ -1,5 +1,6 @@
 services:
   app:
+    image: paylink-app:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -15,13 +16,39 @@ services:
       - POSTGRES_HOST=db
       - POSTGRES_PORT=5432
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD:-local_dev_password}@db:5432/${POSTGRES_DB:-paylink_db}
+      - REDIS_URL=redis://redis:6379/0
       - MOCK_BILLERS_URL=http://mock-billers:8001
       - ELECTROCO_API_VERSION=${ELECTROCO_API_VERSION:-v1}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-paylink-dev-compose-jwt-signing-secret-256bit}
+      - TOPUPNET_WEBHOOK_SECRET=${TOPUPNET_WEBHOOK_SECRET:-topupnet-dev-webhook-signing-key}
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       mock-billers:
         condition: service_started
+    networks:
+      - paylink-net
+    restart: unless-stopped
+
+  worker:
+    image: paylink-app:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: paylink-event-worker
+    command: ["python", "-m", "src.infrastructure.worker"]
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD:-local_dev_password}@db:5432/${POSTGRES_DB:-paylink_db}
+      - REDIS_URL=redis://redis:6379/0
+      - MOCK_BILLERS_URL=http://mock-billers:8001
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - paylink-net
     restart: unless-stopped
@@ -46,7 +73,22 @@ services:
       - paylink-net
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    container_name: paylink-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - paylink-net
+    restart: unless-stopped
+
   mock-billers:
+    image: paylink-mock-billers:latest
     build:
       context: ./mock-billers
       dockerfile: Dockerfile

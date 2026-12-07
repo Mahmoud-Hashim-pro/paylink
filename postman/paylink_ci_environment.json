@@ -1,0 +1,14 @@
+{
+  "id": "paylink-ci-env",
+  "name": "PayLink CI Environment",
+  "values": [
+    { "key": "base_url", "value": "http://localhost:8000", "enabled": true },
+    { "key": "webhook_secret", "value": "topupnet-dev-webhook-signing-key", "enabled": true },
+    { "key": "admin_phone", "value": "+201000000001", "enabled": true },
+    { "key": "admin_pass", "value": "PayLinkAdmin#2026", "enabled": true },
+    { "key": "support_phone", "value": "+201000000002", "enabled": true },
+    { "key": "support_pass", "value": "PayLinkSupport#2026", "enabled": true },
+    { "key": "agent_phone", "value": "+201000000003", "enabled": true },
+    { "key": "agent_pass", "value": "PayLinkAgent#2026", "enabled": true }
+  ]
+}
