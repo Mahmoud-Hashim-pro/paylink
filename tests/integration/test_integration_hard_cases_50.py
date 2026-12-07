@@ -670,15 +670,40 @@ def test_it23_hard_case_8_add_gasco_biller_ocp_zero_core_edits(client: TestClien
     assert resp.json()["biller_reference"] == "GAS-777"
 
 
-def test_it24_electroco_config_version_routing_readiness(client: TestClient) -> None:
+def test_it24_electroco_v2_signed_piaster_change_request_end_to_end(client: TestClient) -> None:
+    """Phase 2 Change Request: switch ElectroCo to v2 (piasters + renamed fields + HMAC-SHA256) with 0 core module edits."""
     admin = login_as(client, ADMIN_PHONE, ADMIN_PASS)
-    resp = client.patch(
+    patch = client.patch(
         "/api/v1/admin/billers/ELECTROCO",
         headers=auth_headers(admin["access_token"]),
-        json={"active_api_version": "v1"},
+        json={"active_api_version": "v2"},
     )
-    assert resp.status_code == 200
-    assert resp.json()["active_api_version"] == "v1"
+    assert patch.status_code == 200
+    assert patch.json()["active_api_version"] == "v2"
+
+    sara = register_and_login_customer(client, topup_amount="500.00")
+    inq = client.post(
+        "/api/v1/bills/inquire",
+        headers=auth_headers(sara["access_token"]),
+        json={"biller_code": "ELECTROCO", "customer_inputs": {"meter_number": "123456789"}},
+    )
+    assert inq.status_code == 200
+    assert inq.json()["bill_amount"] == "350.00"
+    assert inq.json()["inquiry_reference"].startswith("ELEC-V2-INQ-")
+
+    pay = client.post(
+        "/api/v1/payments",
+        headers=auth_headers(sara["access_token"], **{"Idempotency-Key": "it24-v2-pay"}),
+        json={
+            "biller_code": "ELECTROCO",
+            "bill_amount": "350.00",
+            "customer_inputs": {"meter_number": "123456789"},
+        },
+    )
+    assert pay.status_code == 200
+    assert pay.json()["status"] == "Completed"
+    assert pay.json()["biller_reference"].startswith("ELECV2-")
+    assert pay.json()["wallet_available_balance"] == "147.50"
 
 
 def test_it25_biller_outage_isolation_aquaco_down_electroco_succeeds(

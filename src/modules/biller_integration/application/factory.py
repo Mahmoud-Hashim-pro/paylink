@@ -16,6 +16,7 @@ from src.modules.biller_integration.infrastructure.adapters import (
     NetCoBatchCsvAdapter,
     TopUpNetAsyncAdapter,
 )
+from src.modules.biller_integration.infrastructure.electroco_v2_adapter import ElectroCoV2Adapter
 from src.modules.biller_integration.ports.biller_ports import (
     IBillerInquiryPort,
     IBillerPaymentPort,
@@ -67,6 +68,13 @@ class BillerAdapterFactory:
 
         if code == "ELECTROCO" and version == "v1":
             return ElectroCoAdapter(base_url=base, timeout_sec=timeout, client=self._http_client)
+        if code == "ELECTROCO" and version == "v2":
+            return ElectroCoV2Adapter(
+                base_url=base,
+                hmac_secret=self._settings.electroco_v2_hmac_secret,
+                timeout_sec=timeout,
+                client=self._http_client,
+            )
         if code == "AQUACO":
             return AquaCoSoapAdapter(
                 endpoint_url=base, timeout_sec=timeout, client=self._http_client

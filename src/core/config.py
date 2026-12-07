@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     mock_billers_url: str = Field(default="http://mock-billers:8001")
     electroco_api_version: str = Field(default="v1")
+    electroco_v2_hmac_secret: str = Field(default="electroco-v2-dev-hmac-secret")
     topupnet_webhook_secret: str = Field(default="topupnet-dev-webhook-signing-key")
     webhook_replay_window_sec: int = Field(default=300)
 
