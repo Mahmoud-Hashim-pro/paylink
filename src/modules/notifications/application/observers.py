@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
+from src.infrastructure.database import get_session_factory
 from src.infrastructure.models import NotificationModel
 from src.modules.notifications.domain.observer_command import (
     BilingualTemplateRenderer,
@@ -61,7 +62,7 @@ class _BaseChannelObserver(IPaymentEventObserver):
     def __init__(
         self,
         *,
-        session_factory: sessionmaker[Session],
+        session_factory: sessionmaker[Session] | None = None,
         gateway_url: str,
         max_retries: int = 3,
         http_client: httpx.Client | None = None,
@@ -99,7 +100,8 @@ class _BaseChannelObserver(IPaymentEventObserver):
             max_retries=self._max_retries,
         )
         outcome = cmd.execute()
-        with self._session_factory() as db:
+        sf = self._session_factory or get_session_factory()
+        with sf() as db:
             db.add(
                 NotificationModel(
                     id=notif_id,
