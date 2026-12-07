@@ -55,7 +55,9 @@ class FraudCheckRejectedError(PayLinkError):
 
 
 class DuplicateResourceError(PayLinkError):
-    def __init__(self, code: str = "ACCOUNT_ALREADY_EXISTS", message: str = "Resource already exists.") -> None:
+    def __init__(
+        self, code: str = "ACCOUNT_ALREADY_EXISTS", message: str = "Resource already exists."
+    ) -> None:
         super().__init__(code=code, message=message, http_status=409)
 
 
@@ -119,7 +121,9 @@ class BillerRefusedError(PayLinkError):
 
 
 class AuthenticationError(PayLinkError):
-    def __init__(self, code: str = "UNAUTHORIZED", message: str = "Authentication required.") -> None:
+    def __init__(
+        self, code: str = "UNAUTHORIZED", message: str = "Authentication required."
+    ) -> None:
         super().__init__(code=code, message=message, http_status=401)
 
 
@@ -129,7 +133,9 @@ class AuthorizationError(PayLinkError):
 
 
 class NotFoundError(PayLinkError):
-    def __init__(self, code: str = "NOT_FOUND", message: str = "Requested resource not found.") -> None:
+    def __init__(
+        self, code: str = "NOT_FOUND", message: str = "Requested resource not found."
+    ) -> None:
         super().__init__(code=code, message=message, http_status=404)
 
 

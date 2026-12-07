@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-import uuid
 
 import pytest
-
 from src.core.exceptions import InvalidPaymentStateTransitionError
 from src.modules.fees_commissions.domain.strategies import (
     CommissionCalculator,

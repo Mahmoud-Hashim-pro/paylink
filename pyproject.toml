@@ -22,6 +22,7 @@ ignore = ["E501", "S101", "S105", "S106", "B008"]
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-ra"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.coverage.run]
 source = ["src"]

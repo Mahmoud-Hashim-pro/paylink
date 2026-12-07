@@ -1,1 +1,1 @@
-﻿"""PayLink module package."""
+"""PayLink module package."""

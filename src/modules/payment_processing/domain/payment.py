@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
-import uuid
 
 from src.core.decimal_utils import ZERO_EGP, quantize_egp
 from src.modules.payment_processing.domain.states import (

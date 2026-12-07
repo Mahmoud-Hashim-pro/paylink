@@ -16,7 +16,9 @@ def quantize_egp(value: Decimal | int | str) -> Decimal:
     if isinstance(value, bool):
         raise ValueError("Boolean values are not valid monetary amounts.")
     if isinstance(value, float):
-        raise TypeError("Floating-point monetary values are strictly prohibited; use Decimal or str.")
+        raise TypeError(
+            "Floating-point monetary values are strictly prohibited; use Decimal or str."
+        )
     try:
         dec = value if isinstance(value, Decimal) else Decimal(str(value).strip())
     except (InvalidOperation, ValueError) as exc:
@@ -35,7 +37,7 @@ def parse_strict_egp_input(value: object) -> Decimal:
         if value != value or value in (float("inf"), float("-inf")) or abs(value) > 1e11:
             raise ValueError("Monetary amount out of valid numeric bounds.")
         raw_str = format(value, "f").rstrip("0").rstrip(".") or "0"
-    elif isinstance(value, (int, Decimal)):
+    elif isinstance(value, int | Decimal):
         if isinstance(value, Decimal) and not value.is_finite():
             raise ValueError("Monetary amount must be finite.")
         raw_str = str(value)

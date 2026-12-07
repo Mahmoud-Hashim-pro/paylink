@@ -111,3 +111,41 @@ class CommissionCalculator:
 
 def _ensure_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
+def build_fee_strategy(
+    *,
+    category: str,
+    config_values: dict[str, str],
+) -> IFeeStrategy:
+    """Compose the active IFeeStrategy + optional PromotionalZeroFeeDecorator from runtime config."""
+    normalized = category.upper().strip()
+    if normalized in {"ELECTRICITY", "WATER"}:
+        base: IFeeStrategy = FixedFeeStrategy(
+            Decimal(config_values.get("fee_utility_fixed_egp", "2.50"))
+        )
+    elif normalized == "MOBILE":
+        base = PercentageWithMinFeeStrategy(
+            rate=Decimal(config_values.get("fee_mobile_pct", "0.015")),
+            min_fee=Decimal(config_values.get("fee_mobile_min_egp", "1.00")),
+        )
+    elif normalized == "INTERNET":
+        base = TieredFeeStrategy(
+            threshold=Decimal(config_values.get("fee_internet_threshold_egp", "200.00")),
+            low_fee=Decimal(config_values.get("fee_internet_low_egp", "2.00")),
+            high_fee=Decimal(config_values.get("fee_internet_high_egp", "4.00")),
+        )
+    else:
+        base = FixedFeeStrategy(Decimal(config_values.get("fee_utility_fixed_egp", "2.50")))
+
+    promo_biller = config_values.get("promo_biller_code", "").strip()
+    promo_from = config_values.get("promo_valid_from", "").strip()
+    promo_until = config_values.get("promo_valid_until", "").strip()
+    if promo_biller and promo_from and promo_until:
+        return PromotionalZeroFeeDecorator(
+            wrapped=base,
+            promo_biller_code=promo_biller,
+            valid_from=datetime.fromisoformat(promo_from),
+            valid_until=datetime.fromisoformat(promo_until),
+        )
+    return base
