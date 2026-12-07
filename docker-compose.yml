@@ -19,6 +19,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - MOCK_BILLERS_URL=http://mock-billers:8001
       - ELECTROCO_API_VERSION=${ELECTROCO_API_VERSION:-v1}
+      - ELECTROCO_V2_HMAC_SECRET=${ELECTROCO_V2_HMAC_SECRET:-electroco-v2-dev-hmac-secret}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-paylink-dev-compose-jwt-signing-secret-256bit}
       - TOPUPNET_WEBHOOK_SECRET=${TOPUPNET_WEBHOOK_SECRET:-topupnet-dev-webhook-signing-key}
     depends_on:
