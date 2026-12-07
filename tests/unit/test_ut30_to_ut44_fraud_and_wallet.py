@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
 from src.core.exceptions import InsufficientFundsError
 from src.modules.accounts_wallet.domain.entities import (
     AccountStatus,
