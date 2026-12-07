@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
+import json
+import os
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -114,6 +118,78 @@ async def electroco_v1_query(payment_reference: str) -> Response:
     if not record:
         return JSONResponse(status_code=404, content={"status": "PENDING"})
     return JSONResponse(content=record)
+
+
+# ---------------------------------------------------------------------------
+# 1B. ElectroCo v2 (Change Request: renamed fields, integer piasters, HMAC-SHA256)
+# ---------------------------------------------------------------------------
+
+
+def _verify_v2_hmac(raw: bytes, provided: str | None) -> bool:
+    if not provided:
+        return False
+    secret = os.getenv("ELECTROCO_V2_HMAC_SECRET", "electroco-v2-dev-hmac-secret").encode("utf-8")
+    expected = hmac.new(secret, raw, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected.lower(), provided.strip().lower())
+
+
+@app.get("/electroco/v2/inquiries/{meter_id}")
+async def electroco_v2_inquire(meter_id: str, request: Request) -> Response:
+    if not _verify_v2_hmac(
+        f"GET:/v2/inquiries/{meter_id}".encode(), request.headers.get("X-Signature")
+    ):
+        return JSONResponse(
+            status_code=401,
+            content={"rejection_code": "INVALID_SIGNATURE", "rejection_message": "Invalid HMAC"},
+        )
+    due = DEFAULT_BILLS.get(meter_id, Decimal("350.00"))
+    return JSONResponse(
+        content={
+            "meter_id": meter_id,
+            "balance_due_piasters": int((due * Decimal("100")).to_integral_exact()),
+            "account_holder": "Sara Ahmed",
+            "quote_id": f"ELEC-V2-INQ-{meter_id}",
+        }
+    )
+
+
+@app.post("/electroco/v2/settlements")
+async def electroco_v2_pay(request: Request) -> Response:
+    raw = await request.body()
+    if not _verify_v2_hmac(raw, request.headers.get("X-Signature")):
+        return JSONResponse(
+            status_code=401,
+            content={"rejection_code": "INVALID_SIGNATURE", "rejection_message": "Invalid HMAC"},
+        )
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data.get("amount_piasters"), int):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "rejection_code": "INVALID_PIASTERS",
+                "rejection_message": "amount_piasters must be integer",
+            },
+        )
+    tx_id = str(data["external_tx_id"])
+    receipt = f"ELECV2-{uuid.uuid4().hex[:8].upper()}"
+    RECORDED_PAYMENTS[tx_id] = {
+        "settlement_state": "SETTLED",
+        "receipt_code": receipt,
+        "amount_piasters": data["amount_piasters"],
+    }
+    return JSONResponse(content=RECORDED_PAYMENTS[tx_id])
+
+
+@app.get("/electroco/v2/settlements/{tx_id}")
+async def electroco_v2_query(tx_id: str, request: Request) -> Response:
+    if not _verify_v2_hmac(
+        f"GET:/v2/settlements/{tx_id}".encode(), request.headers.get("X-Signature")
+    ):
+        return JSONResponse(status_code=401, content={"rejection_code": "INVALID_SIGNATURE"})
+    rec = RECORDED_PAYMENTS.get(tx_id)
+    if not rec:
+        return JSONResponse(status_code=404, content={"settlement_state": "PENDING"})
+    return JSONResponse(content=rec)
 
 
 # ---------------------------------------------------------------------------

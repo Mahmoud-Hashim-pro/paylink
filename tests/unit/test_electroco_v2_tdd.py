@@ -5,7 +5,6 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-
 from src.core.security import verify_hmac_sha256
 from src.modules.biller_integration.application.factory import BillerAdapterFactory
 from src.modules.biller_integration.infrastructure.electroco_v2_adapter import (
