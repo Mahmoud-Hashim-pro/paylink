@@ -12,6 +12,7 @@ docker compose up --build
 ```
 
 Once healthy (usually `<15s`), explore:
+- **Commercial Web Portal (Bilingual EN/AR, Customer / Agent POS / Support / Admin):** `http://localhost:3000`
 - **Interactive OpenAPI 3.1 Docs:** `http://localhost:8000/docs`
 - **Deep Health Check:** `http://localhost:8000/health` & `http://localhost:8000/health/billers`
 - **Public SEO JSON-LD Catalog:** `http://localhost:8000/catalog`, `http://localhost:8000/sitemap.xml`, `http://localhost:8000/robots.txt`
@@ -81,12 +82,13 @@ curl -sf http://localhost:8000/health
 │   ├── deployment-comparison.md           # 1-page Local Docker vs Cloud VM vs Managed Containers comparison
 │   ├── electroco-v2-change-request-report.md # Exact PR #5 git diff --stat containment proof
 │   └── devops-foundation.md               # Container topology, observability & branch governance
+├── frontend/                              # Commercial FinTech React 19 + TypeScript + Tailwind + Recharts SPA (Nginx container)
 ├── mock-billers/                          # Standalone FastAPI mock billers (ElectroCo v1/v2, AquaCo SOAP, TopUpNet, SMS/Push)
 ├── postman/                               # 50-test Postman/Newman E2E collection & CI environment (PT-01..PT-50)
 ├── scripts/paylink_cli.py                 # Interactive CLI demo client
 ├── src/                                   # 8 Clean Architecture bounded modules + FastAPI composition root + Redis worker
 ├── tests/                                 # 200 pytest tests (50 Unit, 50 API, 50 Integration/8 Hard Cases, 50 Security/Perf)
 ├── Dockerfile                             # Non-root Python 3.12-slim backend container
-├── docker-compose.yml                     # Full 5-container stack (app, worker, db, redis, mock-billers)
+├── docker-compose.yml                     # Full 6-container stack (frontend, app, worker, db, redis, mock-billers)
 └── .env.example                           # Environment variables template (zero hardcoded secrets)
 ```

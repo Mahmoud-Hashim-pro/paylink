@@ -10,11 +10,18 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from src.core.decimal_utils import parse_strict_egp_input
+from src.core.decimal_utils import format_egp, parse_strict_egp_input
 from src.infrastructure.database import get_db
-from src.infrastructure.models import UserModel
+from src.infrastructure.models import (
+    BillerModel,
+    BillerServiceModel,
+    PaymentModel,
+    RefundRequestModel,
+    UserModel,
+)
 from src.modules.accounts_wallet.infrastructure.auth_deps import (
     get_correlation_id,
     get_current_user,
@@ -113,6 +120,89 @@ def pay_bill(
         correlation_id=get_correlation_id(request),
     )
     return JSONResponse(status_code=status_code, content=payload)
+
+
+@router.get("/api/v1/payments")
+def list_payments(
+    limit: int = Query(default=50, ge=1, le=200),
+    actor: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    stmt = select(PaymentModel).order_by(desc(PaymentModel.created_at)).limit(limit)
+    if actor.role == "CUSTOMER":
+        stmt = stmt.where(PaymentModel.customer_id == actor.id)
+    elif actor.role == "AGENT":
+        stmt = stmt.where(
+            (PaymentModel.agent_id == actor.id) | (PaymentModel.customer_id == actor.id)
+        )
+    rows = list(db.scalars(stmt))
+    services = {s.id: s for s in db.scalars(select(BillerServiceModel))}
+    billers = {b.id: b for b in db.scalars(select(BillerModel))}
+    items = []
+    for r in rows:
+        svc = services.get(r.biller_service_id)
+        b = billers.get(svc.biller_id) if svc else None
+        items.append(
+            {
+                "payment_id": str(r.id),
+                "reference_number": r.reference_number,
+                "biller_code": b.code if b else "UNKNOWN",
+                "biller_name": b.name if b else "Unknown Biller",
+                "status": r.status,
+                "bill_amount": format_egp(r.bill_amount),
+                "service_fee": format_egp(r.service_fee),
+                "total_amount": format_egp(r.total_amount),
+                "agent_commission": format_egp(r.agent_commission),
+                "biller_reference": r.biller_reference,
+                "failure_reason": r.failure_reason,
+                "retry_count": r.retry_count,
+                "correlation_id": r.correlation_id,
+                "created_at": r.created_at.isoformat(),
+            }
+        )
+    return {"count": len(items), "payments": items}
+
+
+@router.get("/api/v1/support/refund-requests")
+def list_refund_requests(
+    _actor: UserModel = Depends(require_roles("SUPPORT", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    reqs = list(
+        db.scalars(
+            select(RefundRequestModel).order_by(desc(RefundRequestModel.created_at)).limit(100)
+        )
+    )
+    pay_map = (
+        {
+            p.id: p
+            for p in db.scalars(
+                select(PaymentModel).where(PaymentModel.id.in_([r.payment_id for r in reqs]))
+            )
+        }
+        if reqs
+        else {}
+    )
+    return {
+        "count": len(reqs),
+        "refund_requests": [
+            {
+                "id": str(r.id),
+                "payment_id": str(r.payment_id),
+                "payment_reference": pay_map[r.payment_id].reference_number
+                if r.payment_id in pay_map
+                else "",
+                "total_amount": format_egp(pay_map[r.payment_id].total_amount)
+                if r.payment_id in pay_map
+                else "0.00",
+                "payment_status": pay_map[r.payment_id].status if r.payment_id in pay_map else "",
+                "status": r.status,
+                "reason": r.reason,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in reqs
+        ],
+    }
 
 
 @router.get("/api/v1/payments/{reference}")

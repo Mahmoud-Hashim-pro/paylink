@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
@@ -91,7 +92,20 @@ def create_app(
         lifespan=lifespan,
     )
 
-    # Edge Middlewares: GZip compression + X-Correlation-ID + Security Headers + SEO X-Robots-Tag
+    # Edge Middlewares: CORS (dev/frontend) + GZip + X-Correlation-ID + Security Headers + SEO X-Robots-Tag
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["X-Correlation-ID", "X-Robots-Tag", "ETag"],
+    )
     application.add_middleware(GZipMiddleware, minimum_size=500)
     application.add_middleware(CorrelationAndSecurityMiddleware)
 

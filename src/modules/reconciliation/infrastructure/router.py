@@ -8,10 +8,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from src.core.decimal_utils import format_egp
 from src.infrastructure.database import get_db
-from src.infrastructure.models import UserModel
+from src.infrastructure.models import ReconciliationDiscrepancyModel, UserModel
 from src.modules.accounts_wallet.infrastructure.auth_deps import get_correlation_id, require_roles
 from src.modules.reconciliation.application.reconciliation_service import ReconciliationService
 
@@ -51,6 +53,37 @@ def run_reconciliation(
         actor=actor,
         correlation_id=get_correlation_id(request),
     )
+
+
+@router.get("/api/v1/support/reconciliation/discrepancies")
+def list_discrepancies(
+    _actor: UserModel = Depends(require_roles("SUPPORT", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    rows = list(
+        db.scalars(
+            select(ReconciliationDiscrepancyModel)
+            .order_by(desc(ReconciliationDiscrepancyModel.created_at))
+            .limit(100)
+        )
+    )
+    return {
+        "count": len(rows),
+        "discrepancies": [
+            {
+                "id": str(d.id),
+                "payment_id": str(d.payment_id) if d.payment_id else None,
+                "biller_reference": d.biller_reference,
+                "discrepancy_type": d.discrepancy_type,
+                "internal_amount": format_egp(d.internal_amount),
+                "biller_amount": format_egp(d.biller_amount),
+                "resolution_status": d.resolution_status,
+                "support_notes": d.support_notes,
+                "created_at": d.created_at.isoformat(),
+            }
+            for d in rows
+        ],
+    }
 
 
 @router.patch("/api/v1/support/reconciliation/discrepancies/{discrepancy_id}")
