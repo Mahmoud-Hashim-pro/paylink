@@ -46,7 +46,7 @@ sequenceDiagram
         UC->>DB: Transition SentToBiller -> Unknown & INSERT transition + audit_log
         Note over UC,DB: CRITICAL RULE (Section 2.5): NEVER refund automatically while Unknown! 352.50 EGP stays HELD.
         UC->>Scheduler: Enqueue RequeryUnknownPaymentCommand (+1m, +5m, +15m)
-        UC-->>Customer: 202 Accepted (status="Unknown" — Payment is being processed; funds held)
+        UC-->>Customer: 202 Accepted (status="Unknown", Payment is being processed, funds held)
 
         loop Up to 3 Retry Commands (1m, 5m, 15m)
             Scheduler->>Adapter: queryStatus(ref="PAY-504")
