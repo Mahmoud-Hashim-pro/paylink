@@ -1,0 +1,35 @@
+[project]
+name = "paylink"
+version = "2.0.0"
+description = "PayLink Utility Bill-Payment & Digital Wallet Backend (Clean Architecture Modular Monolith + Event-Driven Workers)"
+requires-python = ">=3.12"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "mock-billers"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["E501", "S101", "S105", "S106", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106", "S107", "S311", "S608"]
+"mock-billers/**/*.py" = ["S104", "S105", "S106"]
+"alembic/**/*.py" = ["E402", "F401"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "src/infrastructure/worker.py",
+    "src/main.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+precision = 2
