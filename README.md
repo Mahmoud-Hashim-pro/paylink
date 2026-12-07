@@ -76,7 +76,8 @@ curl -sf http://localhost:8000/health
 │   ├── adr/                               # ADR-001 (Style), ADR-002 (Redis Event Broker), ADR-003 (Ledger & Ownership)
 │   ├── design/                            # 8 Kroki-verified Mermaid (.mmd) source diagrams
 │   ├── requirements.md                    # Complete SRS (40 User Stories, 10 NFRs, 28 Endpoints, 8 Ambiguities)
-│   ├── prompt-log.md                      # 16 structured Phase 1 + Phase 2 AI prompts with honest verdicts
+│   ├── prompt-log.md                      # 18 structured Phase 1 + Phase 2 AI prompts (12 Rejected/Fixed)
+│   ├── demo-video-script.md               # 8-minute demo timeline & individual lab live-coding guide
 │   ├── design-patterns-catalogue.md       # 7 GoF patterns: problem, before/after, AI critique & folder table
 │   ├── architecture-quality-analysis.md   # 1-page Performance, Availability & Modifiability analysis
 │   ├── deployment-comparison.md           # 1-page Local Docker vs Cloud VM vs Managed Containers comparison
@@ -88,6 +89,7 @@ curl -sf http://localhost:8000/health
 ├── scripts/paylink_cli.py                 # Interactive CLI demo client
 ├── src/                                   # 8 Clean Architecture bounded modules + FastAPI composition root + Redis worker
 ├── tests/                                 # 200 pytest tests (50 Unit, 50 API, 50 Integration/8 Hard Cases, 50 Security/Perf)
+├── PayLink_Phase_2_Final_Report.pdf       # Complete 14-page Phase 2 Executive Final Report (<=15 pages)
 ├── Dockerfile                             # Non-root Python 3.12-slim backend container
 ├── docker-compose.yml                     # Full 6-container stack (frontend, app, worker, db, redis, mock-billers)
 └── .env.example                           # Environment variables template (zero hardcoded secrets)
