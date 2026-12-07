@@ -9,12 +9,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy.orm import Session
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session, joinedload
 
-from src.core.decimal_utils import parse_strict_egp_input
+from src.core.decimal_utils import format_egp, parse_strict_egp_input
 from src.infrastructure.database import get_db
 from src.infrastructure.models import UserModel
-from src.modules.accounts_wallet.application.wallet_service import AccountsWalletService
+from src.modules.accounts_wallet.application.wallet_service import (
+    AccountsWalletService,
+    compute_wallet_balances,
+)
 from src.modules.accounts_wallet.infrastructure.auth_deps import (
     get_correlation_id,
     get_current_user,
@@ -190,6 +194,47 @@ def unblock_account(
         reason=body.reason if body else "Cleared by support",
         correlation_id=get_correlation_id(request),
     )
+
+
+@router.get("/api/v1/support/accounts")
+def list_accounts_for_support(
+    limit: int = Query(default=50, ge=1, le=200),
+    _actor: UserModel = Depends(require_roles("SUPPORT", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    users = list(
+        db.scalars(
+            select(UserModel)
+            .options(joinedload(UserModel.wallet), joinedload(UserModel.agent_profile))
+            .order_by(desc(UserModel.created_at))
+            .limit(limit)
+        ).unique()
+    )
+    items = []
+    for u in users:
+        avail, held = (
+            compute_wallet_balances(db, u.wallet.id)
+            if u.wallet
+            else (Decimal("0.00"), Decimal("0.00"))
+        )
+        items.append(
+            {
+                "user_id": str(u.id),
+                "wallet_id": str(u.wallet.id) if u.wallet else None,
+                "full_name": u.full_name,
+                "phone_number": u.phone_number,
+                "national_id_masked": f"{u.national_id[:4]}******{u.national_id[-4:]}",
+                "role": u.role,
+                "status": u.status,
+                "verification_level": u.verification_level,
+                "blocked_until": u.blocked_until.isoformat() if u.blocked_until else None,
+                "available_balance": format_egp(avail),
+                "held_balance": format_egp(held),
+                "terminal_id": u.agent_profile.terminal_id if u.agent_profile else None,
+                "created_at": u.created_at.isoformat(),
+            }
+        )
+    return {"count": len(items), "accounts": items}
 
 
 @router.get("/api/v1/admin/audit/ledger-integrity")

@@ -9,13 +9,14 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, field_validator
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
 
 from src.core.config import get_settings
 from src.core.decimal_utils import parse_strict_egp_input
 from src.core.security import compute_sha256_hex
 from src.infrastructure.database import get_db
-from src.infrastructure.models import UserModel
+from src.infrastructure.models import BillerModel, UserModel
 from src.modules.accounts_wallet.infrastructure.auth_deps import (
     get_correlation_id,
     get_current_user,
@@ -112,6 +113,19 @@ def list_billers(
         content={"count": len(billers), "billers": billers},
         headers={"Cache-Control": "private, max-age=60"},
     )
+
+
+@router.get("/api/v1/admin/billers")
+def admin_list_all_billers(
+    _actor: UserModel = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    billers = list(
+        db.scalars(
+            select(BillerModel).options(joinedload(BillerModel.services)).order_by(BillerModel.code)
+        ).unique()
+    )
+    return {"count": len(billers), "billers": [_service._serialize_biller(b) for b in billers]}
 
 
 @router.post("/api/v1/admin/billers", status_code=201)

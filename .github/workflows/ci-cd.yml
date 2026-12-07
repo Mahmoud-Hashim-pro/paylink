@@ -235,7 +235,8 @@ jobs:
               sleep 2
             done
             curl -sf http://localhost:8000/health
-            newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json || (docker compose logs --tail=80 app mock-billers && docker compose down -v && exit 1)
+            curl -sf http://localhost:3000/ | grep -qi "PayLink"
+            newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json || (docker compose logs --tail=80 app mock-billers frontend && docker compose down -v && exit 1)
             docker compose down -v
           else
             newman --version
@@ -303,6 +304,9 @@ jobs:
           if [ -f "requirements.txt" ] && [ -d "src" ]; then
             docker build -t paylink-app:${{ github.sha }} .
             docker build -t paylink-mock-billers:${{ github.sha }} ./mock-billers
+            if [ -f "frontend/Dockerfile" ]; then
+              docker build -t paylink-frontend:${{ github.sha }} ./frontend
+            fi
           else
             echo "Dockerfile & docker-compose.yml validated cleanly (docker compose config passed)!"
           fi
@@ -327,6 +331,7 @@ jobs:
             docker compose up -d --remove-orphans
             for i in $(seq 1 20); do
               if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
+                curl -sf http://localhost:3000/ | grep -qi "PayLink" || true
                 echo "Deployment healthy!"
                 exit 0
               fi

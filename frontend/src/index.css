@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --canvas: #f7f8fa;
+    --surface: #ffffff;
+    --ink: #0a1628;
+    --ink-muted: #556275;
+    --hairline: #e4e8ee;
+    --nile-emerald: #0b6e4f;
+    --obsidian: #0c1524;
+    --brass: #c69214;
+  }
+
+  html {
+    background-color: var(--canvas);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  html[dir='rtl'] body {
+    font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  html[dir='ltr'] body {
+    font-family: 'Plus Jakarta Sans', 'Cairo', system-ui, sans-serif;
+  }
+}
+
+@layer components {
+  .nile-card {
+    @apply bg-white border border-[#E4E8EE] rounded-xl shadow-card;
+  }
+
+  .nile-card-interactive {
+    @apply bg-white border border-[#E4E8EE] rounded-xl shadow-card transition-all duration-200 hover:border-[#CBD4E1] hover:shadow-elevated;
+  }
+
+  .nile-input {
+    @apply w-full rounded-lg border border-[#D7DEE8] bg-white px-3.5 py-2.5 text-sm text-[#0A1628] placeholder:text-[#8A96A8] transition-colors focus:border-nile-600 focus:outline-none focus:ring-2 focus:ring-nile-600/15 disabled:bg-[#F3F5F8] disabled:text-[#7C889B];
+  }
+
+  .nile-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-nile-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-nile-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .nile-btn-obsidian {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-obsidian-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-obsidian-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .nile-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-[#D7DEE8] bg-white px-4 py-2.5 text-sm font-semibold text-[#0A1628] transition-all hover:bg-[#F3F6FA] hover:border-[#BCC7D6] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .nile-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#B42318] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#912018] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .tabular-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .subtle-grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(12, 21, 36, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(12, 21, 36, 0.035) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+}
+
+/* Crisp custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd4e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
