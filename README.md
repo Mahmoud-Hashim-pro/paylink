@@ -14,7 +14,7 @@ docker compose up --build
 Once healthy (usually `<15s`), explore:
 - **Commercial Web Portal (Bilingual EN/AR, Customer / Agent POS / Support / Admin):** `http://localhost:3000`
 - **Interactive OpenAPI 3.1 Docs:** `http://localhost:8000/docs`
-- **Deep Health Check:** `http://localhost:8000/health` & `http://localhost:8000/health/billers`
+- **Deep Health Check:** `http://localhost:8000/health` (`?include_billers=true` for per-biller status) & `http://localhost:8000/health/billers`
 - **Public SEO JSON-LD Catalog:** `http://localhost:8000/catalog`, `http://localhost:8000/sitemap.xml`, `http://localhost:8000/robots.txt`
 - **Interactive Demo CLI:** `python scripts/paylink_cli.py --base-url http://localhost:8000`
 
@@ -88,7 +88,7 @@ curl -sf http://localhost:8000/health
 ├── postman/                               # 50-test Postman/Newman E2E collection & CI environment (PT-01..PT-50)
 ├── scripts/paylink_cli.py                 # Interactive CLI demo client
 ├── src/                                   # 8 Clean Architecture bounded modules + FastAPI composition root + Redis worker
-├── tests/                                 # 200 pytest tests (50 Unit, 50 API, 50 Integration/8 Hard Cases, 50 Security/Perf)
+├── tests/                                 # 206 pytest tests (53 Unit, 50 API, 53 Integration/SRS/Hard Cases, 50 Security/Perf)
 ├── PayLink_Phase_2_Final_Report.pdf       # Complete 14-page Phase 2 Executive Final Report (<=15 pages)
 ├── Dockerfile                             # Non-root Python 3.12-slim backend container
 ├── docker-compose.yml                     # Full 6-container stack (frontend, app, worker, db, redis, mock-billers)
