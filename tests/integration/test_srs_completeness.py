@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import time
 
 import httpx
 from fastapi.testclient import TestClient
@@ -119,7 +120,8 @@ def test_us13_and_us30_worker_scheduler_requeries_unknown_and_exports_netco(
         )
         assert early == 0
 
-        # Simulate +2 minutes elapsed: scheduler executes retry #1 and resolves Unknown
+        # Wait for mock-billers 1.0s delay to finish recording PAID, then simulate +2 minutes elapsed
+        time.sleep(0.8)
         future = datetime.now(UTC) + timedelta(minutes=2)
         processed = run_unknown_requery_cycle(
             db, payment_service=app.state.payment_service, now=future
