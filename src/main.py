@@ -185,28 +185,7 @@ def create_app(
             },
         )
 
-    # Endpoint 28: Deep /health & /health/billers (compact JSON matching CI Job 8 '"database":"connected"')
-    @application.get("/health", tags=["Observability & Health"])
-    def deep_health(db: Session = Depends(get_db)) -> JSONResponse:
-        db_status = "connected"
-        http_code = 200
-        try:
-            db.execute(text("SELECT 1"))
-        except Exception:
-            db_status = "disconnected"
-            http_code = 503
-        return JSONResponse(
-            status_code=http_code,
-            content={
-                "app": "healthy" if db_status == "connected" else "degraded",
-                "database": db_status,
-                "version": cfg.app_version,
-                "broker": "redis" if cfg.redis_url else "in_memory",
-            },
-        )
-
-    @application.get("/health/billers", tags=["Observability & Health"])
-    def billers_health(db: Session = Depends(get_db)) -> dict[str, Any]:
+    def _probe_billers(db: Session) -> dict[str, str]:
         billers = list(db.scalars(select(BillerModel).order_by(BillerModel.code)))
         statuses: dict[str, str] = {}
         client = application.state.http_client or httpx.Client(timeout=1.5)
@@ -217,15 +196,43 @@ def create_app(
                 elif b.protocol_type == "BATCH_CSV":
                     statuses[b.code] = "batch_ready"
                 else:
+                    probe_url = f"{cfg.mock_billers_url.rstrip('/')}/{b.code.lower()}/health"
                     try:
-                        r = client.get(f"{cfg.mock_billers_url.rstrip('/')}/health", timeout=1.0)
+                        r = client.get(probe_url, timeout=0.5)
                         statuses[b.code] = "up" if r.status_code == 200 else "degraded"
                     except Exception:
                         statuses[b.code] = "degraded"
         finally:
             if application.state.http_client is None:
                 client.close()
-        return {"app": "healthy", "billers": statuses}
+        return statuses
+
+    # Endpoint 28: Deep /health & /health/billers (compact JSON matching CI Job 8 '"database":"connected"')
+    @application.get("/health", tags=["Observability & Health"])
+    def deep_health(
+        include_billers: bool = False,
+        db: Session = Depends(get_db),
+    ) -> JSONResponse:
+        db_status = "connected"
+        http_code = 200
+        try:
+            db.execute(text("SELECT 1"))
+        except Exception:
+            db_status = "disconnected"
+            http_code = 503
+        body: dict[str, Any] = {
+            "app": "healthy" if db_status == "connected" else "degraded",
+            "database": db_status,
+            "version": cfg.app_version,
+            "broker": "redis" if cfg.redis_url else "in_memory",
+        }
+        if include_billers:
+            body["billers"] = _probe_billers(db)
+        return JSONResponse(status_code=http_code, content=body)
+
+    @application.get("/health/billers", tags=["Observability & Health"])
+    def billers_health(db: Session = Depends(get_db)) -> dict[str, Any]:
+        return {"app": "healthy", "billers": _probe_billers(db)}
 
     # Register all 8 bounded module routers (28+ REST endpoints)
     application.include_router(accounts_router)
