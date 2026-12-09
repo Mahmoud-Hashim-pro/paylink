@@ -672,7 +672,7 @@ All **28 core functional requirements (`FR-1` to `FR-28`)** from Section 3.2 are
 | 5 | `GET /api/v1/wallets/{wallet_id}` | `accounts_wallet` | Owner / `SUPPORT` | `noindex` | US-03 (FR-3) |
 | 6 | `GET /api/v1/wallets/{wallet_id}/transactions` | `accounts_wallet` | Owner / `SUPPORT` | `noindex` | US-03, US-05 |
 | 7 | `POST /api/v1/wallets/{wallet_id}/topups` | `accounts_wallet` | `CUSTOMER`, `AGENT` | `Idempotency-Key` + `noindex` | US-04 (FR-4) |
-| 8 | `GET /api/v1/agents/{agent_id}/commissions` | `accounts_wallet` | `AGENT`, `ADMIN` | `noindex` | US-17, US-37 |
+| 8 | `GET /api/v1/agents/{agent_id}/commissions` & `POST /api/v1/admin/agents` | `accounts_wallet` | `AGENT` / `ADMIN` | `noindex` | US-17, US-37 |
 | 9 | `GET /catalog` & `GET /sitemap.xml` | `biller_catalog` | Public | **SEO JSON-LD + Cache** | US-07, US-39 |
 | 10 | `GET /api/v1/billers` | `biller_catalog` | Authenticated | `Cache-Control` | US-07 (FR-7) |
 | 11 | `POST /api/v1/admin/billers` | `biller_catalog` | `ADMIN` | `noindex` | US-06 (FR-6) |

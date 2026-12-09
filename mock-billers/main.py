@@ -45,6 +45,21 @@ async def health() -> dict[str, Any]:
     return {"status": "healthy", "service": "mock-billers", "faults": FAULTS}
 
 
+@app.get("/{biller_code}/health")
+async def biller_health(biller_code: str) -> Response:
+    code = biller_code.lower().strip()
+    down_map = {
+        "electroco": bool(FAULTS["electroco_down"]),
+        "aquaco": bool(FAULTS["aquaco_down"]),
+        "topupnet": bool(FAULTS["topupnet_down"]),
+    }
+    if code not in down_map:
+        return JSONResponse(status_code=404, content={"status": "unknown", "biller": code})
+    if down_map[code]:
+        return JSONResponse(status_code=503, content={"status": "degraded", "biller": code})
+    return JSONResponse(status_code=200, content={"status": "up", "biller": code})
+
+
 @app.post("/mock/faults")
 async def set_faults(payload: dict[str, Any]) -> dict[str, Any]:
     for key, val in payload.items():

@@ -64,6 +64,15 @@ class BlockAccountRequest(BaseModel):
     reason: str = Field(default="")
 
 
+class OnboardAgentRequest(BaseModel):
+    national_id: str
+    full_name: str
+    phone_number: str
+    password: str
+    terminal_id: str
+    shop_name: str
+
+
 @router.post("/api/v1/accounts/register", status_code=201)
 def register_account(
     body: RegisterRequest,
@@ -158,6 +167,26 @@ def get_agent_commissions(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return _service.get_agent_commissions(db, agent_id=agent_id, actor=actor)
+
+
+@router.post("/api/v1/admin/agents", status_code=201)
+def onboard_agent_terminal(
+    body: OnboardAgentRequest,
+    request: Request,
+    actor: UserModel = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return _service.register_agent_terminal(
+        db,
+        national_id=body.national_id,
+        full_name=body.full_name,
+        phone_number=body.phone_number,
+        password=body.password,
+        terminal_id=body.terminal_id,
+        shop_name=body.shop_name,
+        actor=actor,
+        correlation_id=get_correlation_id(request),
+    )
 
 
 @router.post("/api/v1/support/accounts/{account_id}/block")

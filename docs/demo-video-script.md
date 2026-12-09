@@ -42,7 +42,7 @@ Every teammate must attend solo and implement a live 20-minute change with an au
    - **Where to edit:**
      1. Add a new concrete `IFeeStrategy` subclass in `src/modules/fees_commissions/domain/strategies.py` using strictly `Decimal` + `quantize_egp()` (`ROUND_HALF_UP`, NEVER `float`!).
      2. Wire the category branch into `build_fee_strategy()` in the same file (so `PromotionalZeroFeeDecorator` still wraps it cleanly!).
-     3. Write a unit test in `tests/unit/test_domain_unit_50.py` asserting exact `Decimal` output and boundary values, then run `pytest tests/unit/ -v`.
+     3. Write a unit test in `tests/unit/test_ut01_to_ut29_state_and_fees.py` asserting exact `Decimal` output and boundary values, then run `pytest tests/unit/ -v`.
 
 3. **TA asks: "Add a new notification channel (e.g., `EmailNotificationObserver` or `WhatsAppNotificationObserver`) with a test"**
    - **Where to edit:**
