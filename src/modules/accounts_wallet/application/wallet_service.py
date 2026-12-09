@@ -202,7 +202,10 @@ class AccountsWalletService:
                 "ACCOUNT_ALREADY_EXISTS",
                 "An account with this phone number or National ID already exists.",
             )
-        if db.scalar(select(AgentModel).where(AgentModel.terminal_id == clean_terminal)) is not None:
+        existing_terminal = db.scalar(
+            select(AgentModel).where(AgentModel.terminal_id == clean_terminal)
+        )
+        if existing_terminal is not None:
             raise DuplicateResourceError(
                 "TERMINAL_ALREADY_EXISTS",
                 f"Terminal '{clean_terminal}' is already registered.",
