@@ -166,6 +166,104 @@ class AccountsWalletService:
             "currency": "EGP",
         }
 
+    def register_agent_terminal(
+        self,
+        db: Session,
+        *,
+        national_id: str,
+        full_name: str,
+        phone_number: str,
+        password: str,
+        terminal_id: str,
+        shop_name: str,
+        actor: UserModel,
+        correlation_id: str,
+    ) -> dict[str, Any]:
+        """FR-37: Onboard a retail POS agent terminal with its dedicated EGP wallet."""
+        nid = validate_egyptian_national_id(national_id)
+        phone = validate_egyptian_phone(phone_number)
+        clean_terminal = terminal_id.strip().upper()
+        clean_shop = shop_name.strip()
+        if not full_name.strip() or not clean_terminal or not clean_shop:
+            raise ValidationDomainError(
+                "INVALID_AGENT_INPUT",
+                "full_name, terminal_id, and shop_name are required.",
+            )
+        if len(password) < 8:
+            raise ValidationDomainError("WEAK_PASSWORD", "Password must be at least 8 characters.")
+
+        existing_user = db.scalar(
+            select(UserModel).where(
+                (UserModel.phone_number == phone) | (UserModel.national_id == nid)
+            )
+        )
+        if existing_user is not None:
+            raise DuplicateResourceError(
+                "ACCOUNT_ALREADY_EXISTS",
+                "An account with this phone number or National ID already exists.",
+            )
+        if db.scalar(select(AgentModel).where(AgentModel.terminal_id == clean_terminal)) is not None:
+            raise DuplicateResourceError(
+                "TERMINAL_ALREADY_EXISTS",
+                f"Terminal '{clean_terminal}' is already registered.",
+            )
+
+        user = UserModel(
+            id=uuid.uuid4(),
+            national_id=nid,
+            full_name=full_name.strip(),
+            phone_number=phone,
+            password_hash=hash_password(password),
+            role="AGENT",
+            status="ACTIVE",
+            verification_level="VERIFIED",
+            locale="en-US",
+        )
+        db.add(user)
+        db.flush()
+
+        wallet = WalletModel(id=uuid.uuid4(), user_id=user.id, currency="EGP")
+        db.add(wallet)
+        db.add(
+            AgentModel(
+                user_id=user.id,
+                terminal_id=clean_terminal,
+                shop_name=clean_shop,
+                is_active=True,
+            )
+        )
+        db.flush()
+
+        write_audit_log(
+            db,
+            actor_id=actor.id,
+            actor_role=actor.role,
+            action_type="AGENT_ONBOARDED",
+            entity_type="agent",
+            entity_id=user.id,
+            reason=f"Admin onboarded POS terminal {clean_terminal}",
+            after_state={
+                "agent_id": str(user.id),
+                "wallet_id": str(wallet.id),
+                "terminal_id": clean_terminal,
+                "shop_name": clean_shop,
+            },
+            correlation_id=correlation_id,
+        )
+        db.commit()
+        return {
+            "agent_id": str(user.id),
+            "wallet_id": str(wallet.id),
+            "full_name": user.full_name,
+            "phone_number": user.phone_number,
+            "terminal_id": clean_terminal,
+            "shop_name": clean_shop,
+            "role": user.role,
+            "status": user.status,
+            "verification_level": user.verification_level,
+            "currency": "EGP",
+        }
+
     def login(self, db: Session, *, phone_number: str, password: str) -> dict[str, Any]:
         user = db.scalar(select(UserModel).where(UserModel.phone_number == phone_number.strip()))
         if user is None or not verify_password(password, user.password_hash):
