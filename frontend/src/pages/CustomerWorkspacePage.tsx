@@ -227,7 +227,7 @@ export const CustomerWorkspacePage: React.FC = () => {
     }
   };
 
-  const dailyCap = session?.verificationLevel === 'VERIFIED' ? '25,000.00' : '5,000.00';
+  const dailyCap = session?.verificationLevel === 'VERIFIED' ? '30,000.00' : '5,000.00';
 
   return (
     <div className="space-y-6">
