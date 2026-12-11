@@ -63,7 +63,7 @@ export const translations = {
         'ElectroCo v1↔v2 signed piasters, AquaCo XXE-safe SOAP XML, TopUpNet HMAC webhooks with replay guards, and NetCo formula-sanitized CSV batching run behind a single Factory.',
       pillar3Title: 'Zero-Trust Fraud & Velocity Chain',
       pillar3Desc:
-        'Chain of Responsibility evaluates account status, KYC tier daily quotas (5,000 vs 25,000 EGP), single-payment bounds, and rolling velocity freezes before reserving a single piaster.',
+        'Chain of Responsibility evaluates account status, KYC tier daily quotas (5,000 vs 30,000 EGP), single-payment bounds, and rolling velocity freezes before reserving a single piaster.',
       pillar4Title: 'End-to-End X-Correlation-ID Forensics',
       pillar4Desc:
         'Every REST call propagates a distributed trace ID through payment state transitions, ledger postings, SMS/Push outbox notifications, and immutable security audit logs.',
@@ -297,7 +297,7 @@ export const translations = {
         'يدعم ElectroCo v1↔v2 بالقروش الموقّعة بـ HMAC، و AquaCo عبر SOAP المحمي من XXE، و TopUpNet بالـ Webhooks، و NetCo بملفات CSV المؤمّنة.',
       pillar3Title: 'سلسلة فحص الاحتيال والحدود',
       pillar3Desc:
-        'تفحص سلسلة المسؤولية حالة الحساب، وحدود التحقق اليومية (5,000 أو 25,000 ج.م)، وحدود المعاملة، والتجميد التلقائي للسرعة قبل حجز قرش واحد.',
+        'تفحص سلسلة المسؤولية حالة الحساب، وحدود التحقق اليومية (5,000 أو 30,000 ج.م)، وحدود المعاملة، والتجميد التلقائي للسرعة قبل حجز قرش واحد.',
       pillar4Title: 'تتبع جنائي شامل عبر X-Correlation-ID',
       pillar4Desc:
         'يرتبط كل طلب بمعرّف تتبع موحّد يمر عبر انتقالات الحالة وقيود الدفتر وإشعارات SMS/Push وسجل التدقيق الأمني غير القابل للتعديل.',

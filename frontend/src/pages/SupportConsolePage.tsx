@@ -117,7 +117,7 @@ export const SupportConsolePage: React.FC = () => {
     setBanner(null);
     try {
       await api.verifyAccount(session.accessToken, userId, auditReason || 'KYC verified');
-      setBanner({ type: 'ok', msg: 'Account upgraded to VERIFIED (25,000 EGP daily cap).' });
+      setBanner({ type: 'ok', msg: 'Account upgraded to VERIFIED (30,000 EGP daily cap).' });
       await loadAll();
     } catch (err) {
       setBanner({
