@@ -20,6 +20,8 @@ export const translations = {
       systemHealthy: 'Core Online',
       systemDegraded: 'Core Degraded',
       docs: 'OpenAPI 3.1',
+      darkMode: 'Dark',
+      lightMode: 'Light',
     },
     roles: {
       CUSTOMER: 'Customer',
@@ -254,6 +256,8 @@ export const translations = {
       systemHealthy: 'النظام متصل',
       systemDegraded: 'النظام متأثر',
       docs: 'توثيق OpenAPI',
+      darkMode: 'داكن',
+      lightMode: 'فاتح',
     },
     roles: {
       CUSTOMER: 'عميل',

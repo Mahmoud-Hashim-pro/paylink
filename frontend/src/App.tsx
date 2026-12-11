@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AppShell, RouteKey } from './components/AppShell';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { I18nProvider } from './context/I18nContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AgentPosPage } from './pages/AgentPosPage';
 import { AuthPage } from './pages/AuthPage';
@@ -52,11 +53,13 @@ const PayLinkRouter: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <I18nProvider>
-      <AuthProvider>
-        <PayLinkRouter />
-      </AuthProvider>
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider>
+        <AuthProvider>
+          <PayLinkRouter />
+        </AuthProvider>
+      </I18nProvider>
+    </ThemeProvider>
   );
 };
 

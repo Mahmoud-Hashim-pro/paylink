@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -29,17 +29,20 @@ _service = BillerCatalogService()
 
 
 class CreateBillerRequest(BaseModel):
-    code: str
-    name: str
-    category: str
-    protocol_type: str = "REST_JSON"
-    endpoint_url: str
-    active_api_version: str = "v1"
-    service_code: str
-    service_display_name: str
-    required_input_fields: dict[str, Any]
-    min_amount: Decimal = Decimal("5.00")
-    max_amount: Decimal = Decimal("10000.00")
+    code: str = Field(..., examples=["GASCO"])
+    name: str = Field(..., examples=["GasCo Natural Gas"])
+    category: str = Field(..., examples=["GAS"])
+    protocol_type: str = Field(default="REST_JSON", examples=["REST_JSON"])
+    endpoint_url: str = Field(..., examples=["http://mock-billers:8001/gasco"])
+    active_api_version: str = Field(default="v1", examples=["v1"])
+    service_code: str = Field(..., examples=["GASCO_BILL"])
+    service_display_name: str = Field(..., examples=["Monthly Gas Meter Bill"])
+    required_input_fields: dict[str, Any] = Field(
+        ...,
+        examples=[{"meter_number": {"type": "string", "pattern": "^[0-9]{10}$"}}],
+    )
+    min_amount: Decimal = Field(default=Decimal("5.00"), examples=["5.00"])
+    max_amount: Decimal = Field(default=Decimal("10000.00"), examples=["10000.00"])
 
     @field_validator("min_amount", "max_amount", mode="before")
     @classmethod
@@ -48,18 +51,52 @@ class CreateBillerRequest(BaseModel):
 
 
 class UpdateBillerRequest(BaseModel):
-    is_active: bool | None = None
-    active_api_version: str | None = None
-    endpoint_url: str | None = None
-    name: str | None = None
+    is_active: bool | None = Field(default=None, examples=[True])
+    active_api_version: str | None = Field(default=None, examples=["v2"])
+    endpoint_url: str | None = Field(default=None, examples=["http://mock-billers:8001/electroco"])
+    name: str | None = Field(default=None, examples=["ElectroCo Electricity"])
 
 
-@router.get("/catalog")
+@router.get(
+    "/catalog",
+    summary="Public SEO JSON-LD Utility Biller Catalog (with ETag Caching)",
+    responses={
+        200: {
+            "description": "Valid `schema.org/PaymentService` JSON-LD payload listing active billers.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "@context": "https://schema.org",
+                        "@type": "PaymentService",
+                        "name": "PayLink Egypt Utility Bill-Payment Catalog",
+                        "currenciesAccepted": "EGP",
+                        "billers": [
+                            {
+                                "code": "ELECTROCO",
+                                "name": "ElectroCo Electricity",
+                                "category": "ELECTRICITY",
+                                "protocol_type": "REST_JSON",
+                                "active_api_version": "v1",
+                                "is_active": True,
+                            }
+                        ],
+                    }
+                }
+            },
+        },
+        304: {"description": "Not Modified — client `If-None-Match` ETag matches current catalog."},
+    },
+)
 def get_public_seo_catalog(
     request: Request,
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Returns PayLink's public `schema.org/PaymentService` JSON-LD discovery catalog with `ETag`
+    and `Cache-Control: public, max-age=300` headers (US-39).
+
+    **Read-only (`GET`):** Powers the public biller cards on the Landing Page. No login needed.
+    """
     base_url = str(request.base_url).rstrip("/") or get_settings().public_base_url
     payload = _service.build_seo_jsonld_catalog(db, base_url=base_url)
     serialized = json.dumps(payload, sort_keys=True).encode("utf-8")
@@ -74,8 +111,23 @@ def get_public_seo_catalog(
     return JSONResponse(content=payload, headers=headers)
 
 
-@router.get("/sitemap.xml")
+@router.get(
+    "/sitemap.xml",
+    summary="Public XML Sitemap for Search Crawlers",
+    responses={
+        200: {
+            "description": "Standard XML sitemap listing public discovery routes.",
+            "content": {
+                "application/xml": {
+                    "example": '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>http://localhost:8000/catalog</loc></url></urlset>'
+                }
+            },
+        }
+    },
+)
 def get_sitemap(request: Request) -> Response:
+    """Generates a standard XML sitemap exposing only public discovery URLs (`/catalog`, `/docs`,
+    `/health`). **Read-only (`GET`).**"""
     base_url = str(request.base_url).rstrip("/") or get_settings().public_base_url
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -90,8 +142,23 @@ def get_sitemap(request: Request) -> Response:
     )
 
 
-@router.get("/robots.txt")
+@router.get(
+    "/robots.txt",
+    summary="Crawler Policy (Blocks Private /api/v1/* Routes)",
+    responses={
+        200: {
+            "description": "Plain-text crawler policy allowing /catalog & /docs while disallowing /api/v1/.",
+            "content": {
+                "text/plain": {
+                    "example": "User-agent: *\nAllow: /catalog\nAllow: /docs\nDisallow: /api/v1/\nSitemap: http://localhost:8000/sitemap.xml\n"
+                }
+            },
+        }
+    },
+)
 def get_robots(request: Request) -> PlainTextResponse:
+    """Instructs search engines to index `/catalog` and `/docs` while disallowing all private
+    `/api/v1/` transactional routes. **Read-only (`GET`).**"""
     base_url = str(request.base_url).rstrip("/") or get_settings().public_base_url
     body = (
         "User-agent: *\n"
@@ -103,11 +170,38 @@ def get_robots(request: Request) -> PlainTextResponse:
     return PlainTextResponse(content=body)
 
 
-@router.get("/api/v1/billers")
+@router.get(
+    "/api/v1/billers",
+    summary="List Active Utility Billers & Input Validation Schemas",
+    responses={
+        200: {
+            "description": "Active utility billers with customer input validation schemas and EGP limits.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "count": 4,
+                        "billers": [
+                            {
+                                "code": "ELECTROCO",
+                                "name": "ElectroCo Electricity",
+                                "category": "ELECTRICITY",
+                                "protocol_type": "REST_JSON",
+                                "active_api_version": "v1",
+                                "is_active": True,
+                            }
+                        ],
+                    }
+                }
+            },
+        }
+    },
+)
 def list_billers(
     _actor: UserModel = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
+    """Returns all currently active billers along with their required customer input regex schemas
+    and min/max EGP bounds for authenticated users. **Read-only (`GET`).**"""
     billers = _service.list_active_billers(db)
     return JSONResponse(
         content={"count": len(billers), "billers": billers},
@@ -115,11 +209,37 @@ def list_billers(
     )
 
 
-@router.get("/api/v1/admin/billers")
+@router.get(
+    "/api/v1/admin/billers",
+    summary="Admin: List All Billers (Active & Disabled)",
+    responses={
+        200: {
+            "description": "Full biller registry including disabled billers and active protocol versions.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "count": 4,
+                        "billers": [
+                            {
+                                "code": "ELECTROCO",
+                                "name": "ElectroCo Electricity",
+                                "category": "ELECTRICITY",
+                                "active_api_version": "v2",
+                                "is_active": True,
+                            }
+                        ],
+                    }
+                }
+            },
+        }
+    },
+)
 def admin_list_all_billers(
     _actor: UserModel = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Lists every configured utility biller including disabled ones and their active API version
+    (`v1` or `v2`). **Required role:** `ADMIN`. **Read-only (`GET`).**"""
     billers = list(
         db.scalars(
             select(BillerModel).options(joinedload(BillerModel.services)).order_by(BillerModel.code)
@@ -128,13 +248,40 @@ def admin_list_all_billers(
     return {"count": len(billers), "billers": [_service._serialize_biller(b) for b in billers]}
 
 
-@router.post("/api/v1/admin/billers", status_code=201)
+@router.post(
+    "/api/v1/admin/billers",
+    status_code=201,
+    summary="Admin: Onboard a New Utility Biller at Runtime (HC #8)",
+    responses={
+        201: {
+            "description": "Biller onboarded at runtime with zero code changes or restart.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": "GASCO",
+                        "name": "GasCo Natural Gas",
+                        "category": "GAS",
+                        "protocol_type": "REST_JSON",
+                        "active_api_version": "v1",
+                        "is_active": True,
+                    }
+                }
+            },
+        }
+    },
+)
 def create_biller(
     body: CreateBillerRequest,
     request: Request,
     actor: UserModel = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Adds a brand-new utility biller, service definition, and default fee rule without
+    restarting the server (FR-6 / Hard Case #8).
+
+    **Required role:** `ADMIN`. **Live site impact:** Immediately appears in `/catalog` and the
+    Customer Bill Payment Studio.
+    """
     return _service.create_biller(
         db,
         code=body.code,
@@ -153,7 +300,25 @@ def create_biller(
     )
 
 
-@router.patch("/api/v1/admin/billers/{code}")
+@router.patch(
+    "/api/v1/admin/billers/{code}",
+    summary="Admin: Toggle Biller Active Status or Switch ElectroCo v1 <-> v2",
+    responses={
+        200: {
+            "description": "Updated biller configuration with audit trail recorded.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": "ELECTROCO",
+                        "name": "ElectroCo Electricity",
+                        "active_api_version": "v2",
+                        "is_active": True,
+                    }
+                }
+            },
+        }
+    },
+)
 def update_biller(
     code: str,
     body: UpdateBillerRequest,
@@ -161,6 +326,13 @@ def update_biller(
     actor: UserModel = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Updates a biller's `is_active` flag, display `name`, `endpoint_url`, or `active_api_version`
+    (e.g., flip `ELECTROCO` between `v1` and HMAC-signed piaster `v2`) and logs the before/after
+    diff to `audit_logs`.
+
+    **Required role:** `ADMIN`. **Live site impact:** Takes effect on the very next bill inquiry or
+    payment in the web portal.
+    """
     return _service.update_biller(
         db,
         biller_code=code,
