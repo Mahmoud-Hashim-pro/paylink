@@ -28,7 +28,7 @@ services:
       redis:
         condition: service_healthy
       mock-billers:
-        condition: service_started
+        condition: service_healthy
     networks:
       - paylink-net
     restart: unless-stopped
@@ -45,11 +45,23 @@ services:
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-paylink_user}:${POSTGRES_PASSWORD:-local_dev_password}@db:5432/${POSTGRES_DB:-paylink_db}
       - REDIS_URL=redis://redis:6379/0
       - MOCK_BILLERS_URL=http://mock-billers:8001
+      - ELECTROCO_API_VERSION=${ELECTROCO_API_VERSION:-v1}
+      - ELECTROCO_V2_HMAC_SECRET=${ELECTROCO_V2_HMAC_SECRET:-electroco-v2-dev-hmac-secret}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-paylink-dev-compose-jwt-signing-secret-256bit}
+      - TOPUPNET_WEBHOOK_SECRET=${TOPUPNET_WEBHOOK_SECRET:-topupnet-dev-webhook-signing-key}
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ['REDIS_URL']).ping()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     networks:
       - paylink-net
     restart: unless-stopped
@@ -110,7 +122,7 @@ services:
       - "3000:80"
     depends_on:
       app:
-        condition: service_started
+        condition: service_healthy
     networks:
       - paylink-net
     restart: unless-stopped
