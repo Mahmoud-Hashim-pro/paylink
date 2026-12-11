@@ -1,0 +1,32 @@
+# Git & Docs
+.git/
+.github/
+*.md
+*.pdf
+*.mmd
+docs/
+
+# Python environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+reports/
+*.db
+*.sqlite*
+
+# Secrets & local overrides
+.env
+.env.local
+*.pem
+*.key
+
+# Frontend (built in its own Dockerfile)
+frontend/
+postman/
