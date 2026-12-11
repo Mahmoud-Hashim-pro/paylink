@@ -7,8 +7,10 @@ import {
   Headphones,
   LogOut,
   Menu,
+  Moon,
   Shield,
   Store,
+  Sun,
   Wallet,
   X,
   ExternalLink,
@@ -18,6 +20,7 @@ import {
 import { api, ApiTraceEntry, HealthResponse, subscribeApiTraces } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
+import { useTheme } from '../context/ThemeContext';
 import { NileLogoMark } from './StatusBadges';
 
 export type RouteKey = 'landing' | 'auth' | 'customer' | 'agent' | 'support' | 'admin';
@@ -31,6 +34,7 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({ activeRoute, onNavigate, children }) => {
   const { session, logout } = useAuth();
   const { locale, t, toggleLocale } = useI18n();
+  const { theme, toggleTheme } = useTheme();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [traces, setTraces] = useState<ApiTraceEntry[]>([]);
   const [traceOpen, setTraceOpen] = useState(false);
@@ -283,6 +287,24 @@ export const AppShell: React.FC<AppShellProps> = ({ activeRoute, onNavigate, chi
                   {latestTrace.latencyMs}ms
                 </span>
               )}
+            </button>
+
+            {/* Dark / Light Theme Toggle */}
+            <button
+              onClick={toggleTheme}
+              data-testid="theme-toggle"
+              aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
+              title={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE2EB] bg-white px-3 py-1.5 text-xs font-bold text-[#0A1628] hover:bg-[#F3F5F8] transition-colors"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5 text-[#E8BD4B]" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-obsidian-900" />
+              )}
+              <span className="hidden sm:inline">
+                {theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
+              </span>
             </button>
 
             {/* Bilingual AR/EN Toggle */}

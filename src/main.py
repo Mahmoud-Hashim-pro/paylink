@@ -80,15 +80,75 @@ def create_app(
             if owned_http_client:
                 shared_http.close()
 
+    openapi_tags = [
+        {
+            "name": "Observability & Health",
+            "description": (
+                "Read-only (`GET`) system readiness probes verifying PostgreSQL 16 connectivity, "
+                "Redis Streams broker status, and live per-biller reachability. Calling these "
+                "endpoints never modifies application state."
+            ),
+        },
+        {
+            "name": "Accounts, Auth & Wallets",
+            "description": (
+                "Customer registration, JWT login/refresh, wallet balance & append-only ledger "
+                "inspection, idempotent EGP top-ups, agent terminal onboarding, support KYC "
+                "upgrades/freezes, and 0.00 EGP ledger integrity verification."
+            ),
+        },
+        {
+            "name": "Biller Catalog & SEO Discovery",
+            "description": (
+                "Public SEO JSON-LD catalog (`/catalog`, `/sitemap.xml`, `/robots.txt`), active "
+                "biller lookup, and Admin biller CRUD including live ElectroCo `v1 <-> v2` "
+                "version switching."
+            ),
+        },
+        {
+            "name": "Fees & Business Rules Configuration",
+            "description": (
+                "Read and hot-update Section 2.6 fees, daily KYC limits, velocity thresholds, and "
+                "time-bounded zero-fee promotions at runtime without restarting containers."
+            ),
+        },
+        {
+            "name": "Payments, Callbacks, Support & Admin Analytics",
+            "description": (
+                "Live bill inquiry with server-computed fees, atomic idempotent bill settlement, "
+                "TopUpNet HMAC webhooks, NetCo CSV batch export/ingest, support forensic "
+                "timelines, dispute refunds, daily analytics, and immutable audit logs."
+            ),
+        },
+        {
+            "name": "Reconciliation & Discrepancies",
+            "description": (
+                "Nightly settlement CSV reconciliation against internal payment records and "
+                "support resolution workflows for flagged discrepancies."
+            ),
+        },
+    ]
+
     application = FastAPI(
         title=cfg.app_name,
         version=cfg.app_version,
         description=(
-            "PayLink Egyptian Utility Bill-Payment & Digital Wallet Backend — "
-            "Clean Architecture (8 Modules), 7 GoF Design Patterns, Exact Decimal Append-Only Ledger, "
-            "Argon2id/JWT/RBAC, HMAC-SHA256, and Event-Driven Notifications & Reconciliation."
+            "## PayLink Interactive OpenAPI 3.1 Console\n\n"
+            "PayLink is a Clean Architecture Egyptian utility bill-payment & digital wallet "
+            "platform built across 8 isolated modules with exact `Decimal` append-only ledger "
+            "accounting, Argon2id/JWT/RBAC security, and Redis Streams event workers.\n\n"
+            "### Quick Guide to Testing Endpoints Here\n"
+            "- **Blue (`GET`) endpoints** are **read-only** — they inspect live data without "
+            "changing anything on the website.\n"
+            "- **Green (`POST`) and Yellow/Orange (`PUT` / `PATCH`) endpoints** write directly "
+            "to PostgreSQL 16 and immediately reflect in the web portal (`http://localhost:3000`).\n"
+            "- **To test protected routes:** Call `POST /api/v1/auth/login` (e.g., Admin "
+            "`+201000000001` / `PayLinkAdmin#2026`, Support `+201000000002` / "
+            "`PayLinkSupport#2026`, Agent `+201000000003` / `PayLinkAgent#2026`), copy "
+            "`access_token`, click **Authorize** at the top right, and paste the token."
         ),
         openapi_version="3.1.0",
+        openapi_tags=openapi_tags,
         lifespan=lifespan,
     )
 
@@ -208,11 +268,49 @@ def create_app(
         return statuses
 
     # Endpoint 28: Deep /health & /health/billers (compact JSON matching CI Job 8 '"database":"connected"')
-    @application.get("/health", tags=["Observability & Health"])
+    @application.get(
+        "/health",
+        tags=["Observability & Health"],
+        summary="Deep Core Health & Database Probe",
+        responses={
+            200: {
+                "description": "Core API and PostgreSQL database are healthy.",
+                "content": {
+                    "application/json": {
+                        "example": {
+                            "app": "healthy",
+                            "database": "connected",
+                            "version": "2.0.0",
+                            "broker": "redis",
+                            "billers": {
+                                "AQUACO": "up",
+                                "ELECTROCO": "up",
+                                "NETCO": "batch_ready",
+                                "TOPUPNET": "up",
+                            },
+                        }
+                    }
+                },
+            },
+            503: {
+                "description": "Database connection check failed (`database: disconnected`).",
+            },
+        },
+    )
     def deep_health(
         include_billers: bool = False,
         db: Session = Depends(get_db),
     ) -> JSONResponse:
+        """Checks whether the PayLink API can execute `SELECT 1` against PostgreSQL 16 and reports
+        whether the Redis event broker is active.
+
+        **Does this change anything in the web app?** No — this is a **read-only `GET`** probe.
+        Toggling `include_billers` between `false` and `true` only controls whether this single
+        response also checks live biller reachability; it never alters server configuration.
+
+        **How to test:** Click **Try it out**, optionally set `include_billers` to `true`, and
+        click **Execute**. Expect HTTP `200` with `"database": "connected"`.
+        """
         db_status = "connected"
         http_code = 200
         try:
@@ -230,8 +328,38 @@ def create_app(
             body["billers"] = _probe_billers(db)
         return JSONResponse(status_code=http_code, content=body)
 
-    @application.get("/health/billers", tags=["Observability & Health"])
+    @application.get(
+        "/health/billers",
+        tags=["Observability & Health"],
+        summary="Per-Biller Live Reachability Probe",
+        responses={
+            200: {
+                "description": "Independent live status for every configured utility biller.",
+                "content": {
+                    "application/json": {
+                        "example": {
+                            "app": "healthy",
+                            "billers": {
+                                "AQUACO": "up",
+                                "ELECTROCO": "up",
+                                "NETCO": "batch_ready",
+                                "TOPUPNET": "up",
+                            },
+                        }
+                    }
+                },
+            }
+        },
+    )
     def billers_health(db: Session = Depends(get_db)) -> dict[str, Any]:
+        """Independently pings each active external biller (`/{biller}/health`) to confirm fault
+        isolation (US-35).
+
+        **Website usage:** The Landing Page catalog cards read this endpoint to render live `up`,
+        `batch_ready`, `degraded`, or `disabled` badges per biller.
+
+        **How to test:** Click **Try it out** → **Execute** (no authentication required).
+        """
         return {"app": "healthy", "billers": _probe_billers(db)}
 
     # Register all 8 bounded module routers (28+ REST endpoints)
