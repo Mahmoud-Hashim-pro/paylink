@@ -216,6 +216,206 @@ class PaymentProcessingService:
             "currency": "EGP",
         }
 
+    @staticmethod
+    def _resolve_payer_and_wallet(
+        db: Session,
+        actor: UserModel,
+        customer_id_override: uuid.UUID | None,
+    ) -> tuple[UserModel, WalletModel, uuid.UUID | None]:
+        if actor.role == "AGENT":
+            agent_id: uuid.UUID | None = actor.id
+            payer_user = (
+                db.get(UserModel, customer_id_override)
+                if customer_id_override is not None
+                else actor
+            )
+            if payer_user is None:
+                raise NotFoundError("CUSTOMER_NOT_FOUND", "Target customer not found.")
+        else:
+            agent_id = None
+            payer_user = actor
+
+        payer_wallet = db.scalar(select(WalletModel).where(WalletModel.user_id == payer_user.id))
+        if payer_wallet is None:
+            raise NotFoundError("WALLET_NOT_FOUND", "Customer wallet not found.")
+        return payer_user, payer_wallet, agent_id
+
+    def _reject_payment_in_tx(
+        self,
+        db: Session,
+        *,
+        payment_row: PaymentModel,
+        domain_pay: Payment,
+        idem_row: IdempotencyKeyModel | None,
+        code: str,
+        reason: str,
+        trigger_event: str,
+        http_status: int,
+        correlation_id: str,
+    ) -> None:
+        domain_pay.reject(code)
+        payment_row.status = domain_pay.status.value
+        payment_row.failure_reason = reason
+        self._record_transition(
+            db,
+            payment_id=payment_row.id,
+            from_state="Initiated",
+            to_state="Rejected",
+            trigger_event=trigger_event,
+            actor_type="SYSTEM",
+            correlation_id=correlation_id,
+            error_code=code,
+        )
+        self._finalize_idempotency(
+            db,
+            idem_row,
+            http_status=http_status,
+            payload={"error": {"code": code, "message": reason}},
+        )
+        db.commit()
+
+    def _apply_biller_outcome_in_tx(
+        self,
+        db: Session,
+        *,
+        payment_row: PaymentModel,
+        domain_pay: Payment,
+        biller: BillerModel,
+        payer_user: UserModel,
+        actor: UserModel,
+        agent_id: uuid.UUID | None,
+        service_fee: Decimal,
+        total_amount: Decimal,
+        agent_commission: Decimal,
+        biller_resp: Any,
+        call_latency_ms: int,
+        correlation_id: str,
+    ) -> tuple[int, Any | None]:
+        payment_id = payment_row.id
+        pay_ref = payment_row.reference_number
+
+        if biller_resp.outcome == BillerOutcome.CONFIRMED:
+            domain_pay.confirm_completed(biller_resp.biller_reference or f"REF-{pay_ref}")
+            payment_row.status = domain_pay.status.value
+            payment_row.biller_reference = domain_pay.biller_reference
+            self._wallet.capture_hold_and_settle_in_tx(
+                db,
+                payment_id=payment_id,
+                reference_id=pay_ref,
+                service_fee=service_fee,
+                agent_id=agent_id,
+                agent_commission=agent_commission,
+                actor_id=actor.id,
+                actor_role=actor.role,
+                correlation_id=correlation_id,
+            )
+            self._record_transition(
+                db,
+                payment_id=payment_id,
+                from_state="SentToBiller",
+                to_state="Completed",
+                trigger_event="BILLER_CONFIRMED",
+                actor_type="SYSTEM",
+                latency_ms=call_latency_ms,
+                correlation_id=correlation_id,
+            )
+            return 200, PaymentCompletedEvent(
+                event_type="PaymentCompleted",
+                correlation_id=correlation_id,
+                payment_id=payment_id,
+                user_id=payer_user.id,
+                recipient_phone=payer_user.phone_number,
+                reference_number=pay_ref,
+                biller_name=biller.name,
+                bill_amount=payment_row.bill_amount,
+                service_fee=service_fee,
+                total_amount=total_amount,
+                biller_reference=payment_row.biller_reference or "",
+                locale=payer_user.locale,
+            )
+
+        if biller_resp.outcome == BillerOutcome.REFUSED:
+            reason = biller_resp.message or biller_resp.error_code or "BILLER_REFUSED"
+            domain_pay.mark_failed(reason)
+            payment_row.status = domain_pay.status.value
+            payment_row.failure_reason = reason
+            self._record_transition(
+                db,
+                payment_id=payment_id,
+                from_state="SentToBiller",
+                to_state="Failed",
+                trigger_event="BILLER_REFUSED",
+                actor_type="SYSTEM",
+                latency_ms=call_latency_ms,
+                error_code=biller_resp.error_code,
+                correlation_id=correlation_id,
+            )
+            self._wallet.release_hold_in_tx(
+                db,
+                payment_id=payment_id,
+                reference_id=pay_ref,
+                reason=f"Biller refused: {reason}",
+                actor_id=actor.id,
+                actor_role="SYSTEM",
+                correlation_id=correlation_id,
+            )
+            domain_pay.mark_refunded()
+            payment_row.status = domain_pay.status.value
+            self._record_transition(
+                db,
+                payment_id=payment_id,
+                from_state="Failed",
+                to_state="Refunded",
+                trigger_event="HOLD_RELEASED",
+                actor_type="SYSTEM",
+                correlation_id=correlation_id,
+            )
+            return 422, PaymentFailedAndRefundedEvent(
+                event_type="PaymentFailedAndRefunded",
+                correlation_id=correlation_id,
+                payment_id=payment_id,
+                user_id=payer_user.id,
+                recipient_phone=payer_user.phone_number,
+                reference_number=pay_ref,
+                biller_name=biller.name,
+                total_amount=total_amount,
+                reason=reason,
+                locale=payer_user.locale,
+            )
+
+        if biller_resp.outcome == BillerOutcome.TIMEOUT_UNKNOWN:
+            # CRITICAL RULE (Section 2.5): NEVER auto-refund while Unknown! Funds stay HELD.
+            domain_pay.mark_timeout_unknown()
+            payment_row.status = domain_pay.status.value
+            payment_row.failure_reason = biller_resp.message or "Payment is being processed"
+            self._record_transition(
+                db,
+                payment_id=payment_id,
+                from_state="SentToBiller",
+                to_state="Unknown",
+                trigger_event="BILLER_TIMEOUT",
+                actor_type="SYSTEM",
+                latency_ms=call_latency_ms,
+                error_code=biller_resp.error_code or "BILLER_TIMEOUT",
+                correlation_id=correlation_id,
+            )
+            write_audit_log(
+                db,
+                actor_id=actor.id,
+                actor_role="SYSTEM",
+                action_type="PAYMENT_TIMEOUT_UNKNOWN",
+                entity_type="payment",
+                entity_id=payment_id,
+                reason="Biller exceeded timeout; funds kept held pending retries/reconciliation",
+                after_state={"status": "Unknown", "held_amount": format_egp(total_amount)},
+                correlation_id=correlation_id,
+            )
+            return 202, None
+
+        # ACCEPTED_ASYNC (TopUpNet) or PENDING_BATCH (NetCo): keep SentToBiller & funds HELD
+        payment_row.biller_reference = biller_resp.biller_reference
+        return 202, None
+
     def pay_bill(
         self,
         db: Session,
@@ -236,23 +436,9 @@ class PaymentProcessingService:
         idem_key = idempotency_key.strip()
         bill_dec = quantize_egp(bill_amount)
 
-        # Determine paying wallet owner & optional agent
-        if actor.role == "AGENT":
-            agent_id: uuid.UUID | None = actor.id
-            payer_user = (
-                db.get(UserModel, customer_id_override)
-                if customer_id_override is not None
-                else actor
-            )
-            if payer_user is None:
-                raise NotFoundError("CUSTOMER_NOT_FOUND", "Target customer not found.")
-        else:
-            agent_id = None
-            payer_user = actor
-
-        payer_wallet = db.scalar(select(WalletModel).where(WalletModel.user_id == payer_user.id))
-        if payer_wallet is None:
-            raise NotFoundError("WALLET_NOT_FOUND", "Customer wallet not found.")
+        payer_user, payer_wallet, agent_id = self._resolve_payer_and_wallet(
+            db, actor, customer_id_override
+        )
 
         biller, service = self._resolve_biller_and_service(db, biller_code, service_code)
         validated_inputs = validate_biller_inputs(
@@ -332,26 +518,17 @@ class PaymentProcessingService:
             )
 
             if not fraud_res.passed:
-                domain_pay.reject(fraud_res.code)
-                payment_row.status = domain_pay.status.value
-                payment_row.failure_reason = fraud_res.reason
-                self._record_transition(
+                self._reject_payment_in_tx(
                     db,
-                    payment_id=payment_id,
-                    from_state="Initiated",
-                    to_state="Rejected",
+                    payment_row=payment_row,
+                    domain_pay=domain_pay,
+                    idem_row=idem_row,
+                    code=fraud_res.code,
+                    reason=fraud_res.reason,
                     trigger_event="FRAUD_CHECK_REJECTED",
-                    actor_type="SYSTEM",
-                    correlation_id=correlation_id,
-                    error_code=fraud_res.code,
-                )
-                self._finalize_idempotency(
-                    db,
-                    idem_row,
                     http_status=fraud_res.http_status,
-                    payload={"error": {"code": fraud_res.code, "message": fraud_res.reason}},
+                    correlation_id=correlation_id,
                 )
-                db.commit()
                 raise FraudCheckRejectedError(
                     fraud_res.code, fraud_res.reason, http_status=fraud_res.http_status
                 )
@@ -368,26 +545,17 @@ class PaymentProcessingService:
                     correlation_id=correlation_id,
                 )
             except InsufficientFundsError as exc:
-                domain_pay.reject("INSUFFICIENT_FUNDS")
-                payment_row.status = domain_pay.status.value
-                payment_row.failure_reason = exc.message
-                self._record_transition(
+                self._reject_payment_in_tx(
                     db,
-                    payment_id=payment_id,
-                    from_state="Initiated",
-                    to_state="Rejected",
+                    payment_row=payment_row,
+                    domain_pay=domain_pay,
+                    idem_row=idem_row,
+                    code="INSUFFICIENT_FUNDS",
+                    reason=exc.message,
                     trigger_event="INSUFFICIENT_FUNDS",
-                    actor_type="SYSTEM",
-                    correlation_id=correlation_id,
-                    error_code="INSUFFICIENT_FUNDS",
-                )
-                self._finalize_idempotency(
-                    db,
-                    idem_row,
                     http_status=422,
-                    payload={"error": {"code": "INSUFFICIENT_FUNDS", "message": exc.message}},
+                    correlation_id=correlation_id,
                 )
-                db.commit()
                 raise
 
             domain_pay.hold_funds()
@@ -444,130 +612,21 @@ class PaymentProcessingService:
             assert payment_row is not None
             domain_pay = self._rehydrate_domain_payment(payment_row)
 
-            if biller_resp.outcome == BillerOutcome.CONFIRMED:
-                domain_pay.confirm_completed(biller_resp.biller_reference or f"REF-{pay_ref}")
-                payment_row.status = domain_pay.status.value
-                payment_row.biller_reference = domain_pay.biller_reference
-                self._wallet.capture_hold_and_settle_in_tx(
-                    db,
-                    payment_id=payment_id,
-                    reference_id=pay_ref,
-                    service_fee=service_fee,
-                    agent_id=agent_id,
-                    agent_commission=agent_commission,
-                    actor_id=actor.id,
-                    actor_role=actor.role,
-                    correlation_id=correlation_id,
-                )
-                self._record_transition(
-                    db,
-                    payment_id=payment_id,
-                    from_state="SentToBiller",
-                    to_state="Completed",
-                    trigger_event="BILLER_CONFIRMED",
-                    actor_type="SYSTEM",
-                    latency_ms=call_latency_ms,
-                    correlation_id=correlation_id,
-                )
-                http_status = 200
-                event_to_publish = PaymentCompletedEvent(
-                    event_type="PaymentCompleted",
-                    correlation_id=correlation_id,
-                    payment_id=payment_id,
-                    user_id=payer_user.id,
-                    recipient_phone=payer_user.phone_number,
-                    reference_number=pay_ref,
-                    biller_name=biller.name,
-                    bill_amount=bill_dec,
-                    service_fee=service_fee,
-                    total_amount=total_amount,
-                    biller_reference=payment_row.biller_reference or "",
-                    locale=payer_user.locale,
-                )
-
-            elif biller_resp.outcome == BillerOutcome.REFUSED:
-                reason = biller_resp.message or biller_resp.error_code or "BILLER_REFUSED"
-                domain_pay.mark_failed(reason)
-                payment_row.status = domain_pay.status.value
-                payment_row.failure_reason = reason
-                self._record_transition(
-                    db,
-                    payment_id=payment_id,
-                    from_state="SentToBiller",
-                    to_state="Failed",
-                    trigger_event="BILLER_REFUSED",
-                    actor_type="SYSTEM",
-                    latency_ms=call_latency_ms,
-                    error_code=biller_resp.error_code,
-                    correlation_id=correlation_id,
-                )
-                self._wallet.release_hold_in_tx(
-                    db,
-                    payment_id=payment_id,
-                    reference_id=pay_ref,
-                    reason=f"Biller refused: {reason}",
-                    actor_id=actor.id,
-                    actor_role="SYSTEM",
-                    correlation_id=correlation_id,
-                )
-                domain_pay.mark_refunded()
-                payment_row.status = domain_pay.status.value
-                self._record_transition(
-                    db,
-                    payment_id=payment_id,
-                    from_state="Failed",
-                    to_state="Refunded",
-                    trigger_event="HOLD_RELEASED",
-                    actor_type="SYSTEM",
-                    correlation_id=correlation_id,
-                )
-                http_status = 422
-                event_to_publish = PaymentFailedAndRefundedEvent(
-                    event_type="PaymentFailedAndRefunded",
-                    correlation_id=correlation_id,
-                    payment_id=payment_id,
-                    user_id=payer_user.id,
-                    recipient_phone=payer_user.phone_number,
-                    reference_number=pay_ref,
-                    biller_name=biller.name,
-                    total_amount=total_amount,
-                    reason=reason,
-                    locale=payer_user.locale,
-                )
-
-            elif biller_resp.outcome == BillerOutcome.TIMEOUT_UNKNOWN:
-                # CRITICAL RULE (Section 2.5): NEVER auto-refund while Unknown! Funds stay HELD.
-                domain_pay.mark_timeout_unknown()
-                payment_row.status = domain_pay.status.value
-                payment_row.failure_reason = biller_resp.message or "Payment is being processed"
-                self._record_transition(
-                    db,
-                    payment_id=payment_id,
-                    from_state="SentToBiller",
-                    to_state="Unknown",
-                    trigger_event="BILLER_TIMEOUT",
-                    actor_type="SYSTEM",
-                    latency_ms=call_latency_ms,
-                    error_code=biller_resp.error_code or "BILLER_TIMEOUT",
-                    correlation_id=correlation_id,
-                )
-                write_audit_log(
-                    db,
-                    actor_id=actor.id,
-                    actor_role="SYSTEM",
-                    action_type="PAYMENT_TIMEOUT_UNKNOWN",
-                    entity_type="payment",
-                    entity_id=payment_id,
-                    reason="Biller exceeded timeout; funds kept held pending retries/reconciliation",
-                    after_state={"status": "Unknown", "held_amount": format_egp(total_amount)},
-                    correlation_id=correlation_id,
-                )
-                http_status = 202
-
-            else:
-                # ACCEPTED_ASYNC (TopUpNet) or PENDING_BATCH (NetCo): keep SentToBiller & funds HELD
-                payment_row.biller_reference = biller_resp.biller_reference
-                http_status = 202
+            http_status, event_to_publish = self._apply_biller_outcome_in_tx(
+                db,
+                payment_row=payment_row,
+                domain_pay=domain_pay,
+                biller=biller,
+                payer_user=payer_user,
+                actor=actor,
+                agent_id=agent_id,
+                service_fee=service_fee,
+                total_amount=total_amount,
+                agent_commission=agent_commission,
+                biller_resp=biller_resp,
+                call_latency_ms=call_latency_ms,
+                correlation_id=correlation_id,
+            )
 
             db.flush()
             avail_after, held_after = compute_wallet_balances(db, payer_wallet.id)

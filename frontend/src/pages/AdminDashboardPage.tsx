@@ -1,21 +1,28 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Calendar,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   GitCompare,
   Loader2,
+  Pencil,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Sliders,
   Sparkles,
   Store,
   ToggleRight,
+  Upload,
+  X,
 } from 'lucide-react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   Legend,
   ResponsiveContainer,
   Tooltip,
@@ -30,26 +37,55 @@ import {
   DailyTotalsResponse,
   LedgerIntegrityResponse,
   OnboardAgentResponse,
+  SupportAccountItem,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { ProtocolBadge } from '../components/StatusBadges';
 
-export const AdminDashboardPage: React.FC = () => {
+interface AdminDashboardPageProps {
+  section?: 'overview' | 'billers' | 'rules' | 'recon' | 'agents' | 'audit';
+}
+
+export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ section }) => {
   const { session } = useAuth();
   const { t } = useI18n();
 
   const [tab, setTab] = useState<'overview' | 'billers' | 'rules' | 'recon' | 'agents' | 'audit'>(
-    'overview'
+    section ?? 'overview'
   );
+  useEffect(() => {
+    if (section) setTab(section);
+  }, [section]);
+  const [reportDate, setReportDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [totals, setTotals] = useState<DailyTotalsResponse | null>(null);
   const [integrity, setIntegrity] = useState<LedgerIntegrityResponse | null>(null);
   const [billers, setBillers] = useState<BillerItem[]>([]);
   const [billerHealth, setBillerHealth] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Record<string, string>>({});
+  const [rulesReason, setRulesReason] = useState('Admin runtime rule update');
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [auditFilter, setAuditFilter] = useState('');
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
+  const [agentsList, setAgentsList] = useState<SupportAccountItem[]>([]);
+
+  // Create / Edit Biller modal (US-06 / HC #8)
+  const [createBillerOpen, setCreateBillerOpen] = useState(false);
+  const [editingBiller, setEditingBiller] = useState<BillerItem | null>(null);
+  const [newBiller, setNewBiller] = useState({
+    code: '',
+    name: '',
+    category: 'GAS',
+    protocol_type: 'REST_JSON',
+    endpoint_url: 'http://mock-billers:8001/gasco',
+    service_code: '',
+    service_display_name: '',
+    input_key: 'meter_number',
+    input_label: 'Meter Number',
+    input_regex: '^[0-9]{8,12}$',
+    min_amount: '5.00',
+    max_amount: '10000.00',
+  });
 
   // Agent onboarding (US-37)
   const [agentName, setAgentName] = useState('');
@@ -68,8 +104,12 @@ export const AdminDashboardPage: React.FC = () => {
   const [reconResult, setReconResult] = useState<string | null>(null);
   const [netcoCsv, setNetcoCsv] = useState('');
 
-  // Promo builder
+  // Promo builder (US-36 scheduled start/end)
   const [promoBiller, setPromoBiller] = useState('ELECTROCO');
+  const [promoFrom, setPromoFrom] = useState(() => new Date().toISOString().slice(0, 16));
+  const [promoUntil, setPromoUntil] = useState(() =>
+    new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16)
+  );
 
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
@@ -78,13 +118,14 @@ export const AdminDashboardPage: React.FC = () => {
     if (!session) return;
     setBusy(true);
     try {
-      const [tot, integ, bRes, hRes, rRes, aRes] = await Promise.all([
-        api.getDailyTotals(session.accessToken),
+      const [tot, integ, bRes, hRes, rRes, aRes, accRes] = await Promise.all([
+        api.getDailyTotals(session.accessToken, reportDate || undefined),
         api.checkLedgerIntegrity(session.accessToken),
         api.adminListBillers(session.accessToken),
         api.billersHealth().catch(() => ({ app: 'unknown', billers: {} })),
         api.getBusinessRules(session.accessToken),
         api.getAuditLogs(session.accessToken, auditFilter || undefined, 80),
+        api.listSupportAccounts(session.accessToken).catch(() => ({ count: 0, accounts: [] })),
       ]);
       setTotals(tot);
       setIntegrity(integ);
@@ -92,6 +133,7 @@ export const AdminDashboardPage: React.FC = () => {
       setBillerHealth(hRes.billers || {});
       setRules(rRes.rules);
       setAuditLogs(aRes.audit_logs);
+      setAgentsList(accRes.accounts.filter((a) => a.role === 'AGENT'));
     } catch (err) {
       setBanner({
         type: 'err',
@@ -100,7 +142,7 @@ export const AdminDashboardPage: React.FC = () => {
     } finally {
       setBusy(false);
     }
-  }, [session, auditFilter]);
+  }, [session, auditFilter, reportDate]);
 
   useEffect(() => {
     loadAll();
@@ -155,7 +197,11 @@ export const AdminDashboardPage: React.FC = () => {
     setBusy(true);
     setBanner(null);
     try {
-      await api.updateBusinessRules(session.accessToken, rules, 'Admin dashboard runtime update');
+      await api.updateBusinessRules(
+        session.accessToken,
+        rules,
+        rulesReason.trim() || 'Admin dashboard runtime update'
+      );
       setBanner({ type: 'ok', msg: 'Business rules applied at runtime & audited.' });
       await loadAll();
     } catch (err) {
@@ -168,12 +214,15 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const handleActivatePromo = async (clear = false) => {
+  const handleActivatePromo = async (clear = false, quick24h = false) => {
     if (!session) return;
     setBusy(true);
     setBanner(null);
     const now = new Date();
-    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const fromIso = quick24h ? now.toISOString() : new Date(promoFrom).toISOString();
+    const untilIso = quick24h
+      ? new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()
+      : new Date(promoUntil).toISOString();
     try {
       await api.updateBusinessRules(
         session.accessToken,
@@ -181,22 +230,85 @@ export const AdminDashboardPage: React.FC = () => {
           ? { promo_biller_code: '', promo_valid_from: '', promo_valid_until: '' }
           : {
               promo_biller_code: promoBiller,
-              promo_valid_from: now.toISOString(),
-              promo_valid_until: tomorrow.toISOString(),
+              promo_valid_from: fromIso,
+              promo_valid_until: untilIso,
             },
-        clear ? 'Admin cleared zero-fee promotion' : `Admin activated 24h zero-fee promo for ${promoBiller}`
+        clear
+          ? 'Admin cleared zero-fee promotion'
+          : `Admin scheduled zero-fee promo for ${promoBiller}`
       );
       setBanner({
         type: 'ok',
         msg: clear
           ? 'Zero-fee promotion cleared.'
-          : `Zero-fee promotion active for ${promoBiller} for the next 24 hours!`,
+          : `Zero-fee promotion scheduled for ${promoBiller}!`,
       });
       await loadAll();
     } catch (err) {
       setBanner({
         type: 'err',
         msg: err instanceof ApiError ? `${err.code}: ${err.message}` : 'Promo update failed.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateBiller = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const code = newBiller.code.trim().toUpperCase();
+      await api.adminCreateBiller(session.accessToken, {
+        code,
+        name: newBiller.name.trim(),
+        category: newBiller.category.trim().toUpperCase(),
+        protocol_type: newBiller.protocol_type,
+        endpoint_url: newBiller.endpoint_url.trim(),
+        active_api_version: 'v1',
+        service_code: newBiller.service_code.trim().toUpperCase() || `${code}_BILL`,
+        service_display_name: newBiller.service_display_name.trim() || `${newBiller.name.trim()} Bill`,
+        required_input_fields: {
+          [newBiller.input_key.trim() || 'meter_number']: {
+            label: newBiller.input_label.trim() || 'Account / Meter Number',
+            regex: newBiller.input_regex.trim() || '^.{4,32}$',
+          },
+        },
+        min_amount: newBiller.min_amount,
+        max_amount: newBiller.max_amount,
+      });
+      setCreateBillerOpen(false);
+      setBanner({ type: 'ok', msg: `Onboarded new biller ${code} at runtime (US-06 / HC #8).` });
+      await loadAll();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        msg: err instanceof ApiError ? `${err.code}: ${err.message}` : 'Biller creation failed.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveEditedBiller = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !editingBiller) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      await api.adminUpdateBiller(session.accessToken, editingBiller.code, {
+        name: editingBiller.name,
+        endpoint_url: editingBiller.endpoint_url,
+      });
+      setEditingBiller(null);
+      setBanner({ type: 'ok', msg: `Updated biller ${editingBiller.code} & logged diff.` });
+      await loadAll();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        msg: err instanceof ApiError ? `${err.code}: ${err.message}` : 'Biller update failed.',
       });
     } finally {
       setBusy(false);
@@ -290,13 +402,27 @@ export const AdminDashboardPage: React.FC = () => {
           </h1>
           <p className="text-sm text-[#556275] mt-0.5">{t.admin.pageSub}</p>
         </div>
-        <button onClick={loadAll} className="nile-btn-secondary py-2 px-3.5 text-xs">
-          <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-          <span>{t.customer.refreshBtn}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {tab === 'overview' && (
+            <div className="inline-flex items-center gap-2 rounded-lg border border-[#E4E8EE] bg-white px-3 py-1.5 text-xs">
+              <Calendar className="h-3.5 w-3.5 text-nile-600" />
+              <input
+                type="date"
+                value={reportDate}
+                onChange={(e) => setReportDate(e.target.value)}
+                className="bg-transparent text-xs font-mono text-[#0A1628] focus:outline-none"
+              />
+            </div>
+          )}
+          <button onClick={loadAll} className="nile-btn-secondary py-2 px-3.5 text-xs">
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+            <span>{t.customer.refreshBtn}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (shown only when used standalone without sidebar section prop) */}
+      {!section && (
       <div className="flex flex-wrap gap-2 border-b border-[#E4E8EE] pb-3">
         {[
           { key: 'overview' as const, label: t.admin.tabOverview },
@@ -320,6 +446,7 @@ export const AdminDashboardPage: React.FC = () => {
           </button>
         ))}
       </div>
+      )}
 
       {banner && (
         <div
@@ -442,7 +569,11 @@ export const AdminDashboardPage: React.FC = () => {
                     <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475467' }} />
                     <YAxis tick={{ fontSize: 11, fill: '#475467' }} />
                     <Tooltip />
-                    <Bar dataKey="egp" name="EGP" fill="#0C1524" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="egp" name="EGP" radius={[6, 6, 0, 0]}>
+                      <Cell fill="#0B6E4F" />
+                      <Cell fill="#E8BD4B" />
+                      <Cell fill="#38BDF8" />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -458,26 +589,37 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="text-xs text-[#475467]">
               Per-biller reachability isolation (<code className="font-mono">GET /health/billers</code>)
             </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  const res = await api.billersHealth();
-                  setBillerHealth(res.billers || {});
-                  setBanner({ type: 'ok', msg: 'Probed all biller health endpoints.' });
-                } catch {
-                  setBanner({ type: 'err', msg: 'Failed probing biller health.' });
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="nile-btn-secondary py-1.5 px-3 text-xs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-              <span>{t.admin.refreshHealthBtn}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const res = await api.billersHealth();
+                    setBillerHealth(res.billers || {});
+                    setBanner({ type: 'ok', msg: 'Probed all biller health endpoints.' });
+                  } catch {
+                    setBanner({ type: 'err', msg: 'Failed probing biller health.' });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="nile-btn-secondary py-1.5 px-3 text-xs"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+                <span>{t.admin.refreshHealthBtn}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="open-create-biller-btn"
+                onClick={() => setCreateBillerOpen(true)}
+                className="nile-btn-primary py-1.5 px-3.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add New Biller (US-06)</span>
+              </button>
+            </div>
           </div>
           <div className="grid md:grid-cols-2 gap-4">
             {billers.map((b) => {
@@ -547,6 +689,15 @@ export const AdminDashboardPage: React.FC = () => {
                   <ToggleRight className="h-3.5 w-3.5" />
                   <span>{t.admin.toggleActiveBtn}</span>
                 </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setEditingBiller({ ...b })}
+                  className="nile-btn-secondary py-2 px-3 text-xs"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Edit</span>
+                </button>
               </div>
             </div>
               );
@@ -582,20 +733,52 @@ export const AdminDashboardPage: React.FC = () => {
               <option value="TOPUPNET">TOPUPNET</option>
               <option value="NETCO">NETCO</option>
             </select>
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#556275] mb-1">
+                  Valid From (US-36)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={promoFrom}
+                  onChange={(e) => setPromoFrom(e.target.value)}
+                  className="nile-input py-1.5 text-[11px] font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#556275] mb-1">
+                  Valid Until (US-36)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={promoUntil}
+                  onChange={(e) => setPromoUntil(e.target.value)}
+                  className="nile-input py-1.5 text-[11px] font-mono"
+                />
+              </div>
+            </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => handleActivatePromo(false)}
+                onClick={() => handleActivatePromo(false, false)}
                 className="nile-btn-primary py-2 px-3.5 text-xs"
               >
-                {t.admin.activatePromoBtn}
+                Schedule Promo Window
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleActivatePromo(false, true)}
+                className="nile-btn-secondary py-2 px-3 text-xs"
+              >
+                Quick 24h
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleActivatePromo(true)}
-                className="nile-btn-secondary py-2 px-3.5 text-xs"
+                className="nile-btn-secondary py-2 px-3 text-xs"
               >
                 {t.admin.clearPromoBtn}
               </button>
@@ -614,7 +797,19 @@ export const AdminDashboardPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-3 max-h-[460px] overflow-y-auto pe-1">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#556275] mb-1">
+                Audit Reason (logged in audit_logs)
+              </label>
+              <input
+                type="text"
+                value={rulesReason}
+                onChange={(e) => setRulesReason(e.target.value)}
+                className="nile-input py-1.5 text-xs"
+              />
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pe-1">
               {Object.entries(rules)
                 .filter(([k]) => !k.startsWith('promo_'))
                 .sort(([a], [b]) => a.localeCompare(b))
@@ -645,16 +840,31 @@ export const AdminDashboardPage: React.FC = () => {
               <FileSpreadsheet className="h-4 w-4 text-nile-600" />
               <span>Nightly Settlement CSV Reconciliation</span>
             </div>
-            <select
-              value={reconBiller}
-              onChange={(e) => setReconBiller(e.target.value)}
-              className="nile-input text-xs font-mono"
-            >
-              <option value="ELECTROCO">ELECTROCO</option>
-              <option value="AQUACO">AQUACO</option>
-              <option value="TOPUPNET">TOPUPNET</option>
-              <option value="NETCO">NETCO</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={reconBiller}
+                onChange={(e) => setReconBiller(e.target.value)}
+                className="nile-input text-xs font-mono flex-1"
+              >
+                <option value="ELECTROCO">ELECTROCO</option>
+                <option value="AQUACO">AQUACO</option>
+                <option value="TOPUPNET">TOPUPNET</option>
+                <option value="NETCO">NETCO</option>
+              </select>
+              <label className="nile-btn-secondary py-2 px-3 text-xs cursor-pointer">
+                <Upload className="h-3.5 w-3.5" />
+                <span>Upload .csv</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) file.text().then(setReconCsv);
+                  }}
+                />
+              </label>
+            </div>
             <textarea
               rows={5}
               value={reconCsv}
@@ -691,6 +901,24 @@ export const AdminDashboardPage: React.FC = () => {
               >
                 {t.admin.exportNetcoBtn}
               </button>
+              {netcoCsv.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blob = new Blob([netcoCsv], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `netco-batch-${Date.now()}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="nile-btn-secondary text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy || !netcoCsv.trim()}
@@ -714,6 +942,7 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 5: AGENT TERMINAL ONBOARDING (US-37) */}
       {tab === 'agents' && (
+        <div className="space-y-6">
         <div className="grid lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={async (e) => {
@@ -863,7 +1092,8 @@ export const AdminDashboardPage: React.FC = () => {
                   <span className="text-[#667085]">Wallet ID:</span> {onboardedAgent.wallet_id}
                 </div>
                 <div className="break-all">
-                  <span className="text-[#667085]">User ID:</span> {onboardedAgent.user_id}
+                  <span className="text-[#667085]">Agent ID:</span>{' '}
+                  {onboardedAgent.agent_id || onboardedAgent.user_id}
                 </div>
               </div>
             ) : (
@@ -873,6 +1103,42 @@ export const AdminDashboardPage: React.FC = () => {
               </p>
             )}
           </div>
+        </div>
+
+        {/* Active Agent Roster */}
+        <div className="nile-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E4E8EE] bg-[#FAFBFD] text-xs font-bold text-[#0A1628]">
+            Registered Retail Agent Terminals ({agentsList.length})
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-[#F8FAFC] text-[#556275] border-b border-[#E4E8EE]">
+                <tr>
+                  <th className="py-2.5 px-4 text-start font-semibold">Terminal ID</th>
+                  <th className="py-2.5 px-4 text-start font-semibold">Agent</th>
+                  <th className="py-2.5 px-4 text-start font-semibold">Phone</th>
+                  <th className="py-2.5 px-4 text-end font-semibold">Float Balance</th>
+                  <th className="py-2.5 px-4 text-start font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF1F5]">
+                {agentsList.map((ag) => (
+                  <tr key={ag.user_id} className="hover:bg-[#FAFBFD]">
+                    <td className="py-2.5 px-4 font-mono font-bold text-nile-700">
+                      {ag.terminal_id || '—'}
+                    </td>
+                    <td className="py-2.5 px-4 font-semibold text-[#0A1628]">{ag.full_name}</td>
+                    <td className="py-2.5 px-4 font-mono text-[#556275]">{ag.phone_number}</td>
+                    <td className="py-2.5 px-4 text-end tabular-num font-bold">
+                      {ag.available_balance} EGP
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] font-bold">{ag.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
         </div>
       )}
 
@@ -891,10 +1157,14 @@ export const AdminDashboardPage: React.FC = () => {
               <option value="HOLD">HOLD</option>
               <option value="CAPTURE">CAPTURE</option>
               <option value="RELEASE">RELEASE</option>
+              <option value="BILLER_CREATE">BILLER_CREATE</option>
               <option value="BILLER_EDIT">BILLER_EDIT</option>
               <option value="CONFIG_UPDATE">CONFIG_UPDATE</option>
+              <option value="AGENT_ONBOARDED">AGENT_ONBOARDED</option>
+              <option value="UPDATE_PROFILE">UPDATE_PROFILE</option>
               <option value="VERIFY_ACCOUNT">VERIFY_ACCOUNT</option>
               <option value="BLOCK_ACCOUNT">BLOCK_ACCOUNT</option>
+              <option value="APPROVE_REFUND">APPROVE_REFUND</option>
               <option value="RECONCILIATION_RUN">RECONCILIATION_RUN</option>
             </select>
           </div>
@@ -960,6 +1230,217 @@ export const AdminDashboardPage: React.FC = () => {
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Create New Biller Modal (US-06 / HC #8) */}
+      {createBillerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-obsidian-950/60 backdrop-blur-[1px]"
+            onClick={() => setCreateBillerOpen(false)}
+          />
+          <form
+            onSubmit={handleCreateBiller}
+            className="relative w-full max-w-lg nile-card p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#0A1628]">
+                  Onboard New Utility Biller (US-06 / HC #8)
+                </h3>
+                <p className="text-xs text-[#667085]">
+                  Adds biller &amp; service schema at runtime without restarting containers.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateBillerOpen(false)}
+                className="p-1 text-[#667085]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setNewBiller({
+                  code: 'GASCO',
+                  name: 'GasCo Natural Gas',
+                  category: 'GAS',
+                  protocol_type: 'REST_JSON',
+                  endpoint_url: 'http://mock-billers:8001/gasco',
+                  service_code: 'GASCO_BILL',
+                  service_display_name: 'Monthly Gas Meter Bill',
+                  input_key: 'meter_number',
+                  input_label: 'Gas Meter Number',
+                  input_regex: '^[0-9]{8,12}$',
+                  min_amount: '5.00',
+                  max_amount: '10000.00',
+                })
+              }
+              className="nile-btn-secondary py-1 px-2.5 text-[11px]"
+            >
+              Fill GasCo Example
+            </button>
+            <div className="grid sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1">Code</label>
+                <input
+                  required
+                  value={newBiller.code}
+                  onChange={(e) => setNewBiller((p) => ({ ...p, code: e.target.value }))}
+                  placeholder="GASCO"
+                  className="nile-input font-mono uppercase"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Display Name</label>
+                <input
+                  required
+                  value={newBiller.name}
+                  onChange={(e) => setNewBiller((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="GasCo Natural Gas"
+                  className="nile-input"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Category</label>
+                <select
+                  value={newBiller.category}
+                  onChange={(e) => setNewBiller((p) => ({ ...p, category: e.target.value }))}
+                  className="nile-input"
+                >
+                  <option value="ELECTRICITY">ELECTRICITY</option>
+                  <option value="WATER">WATER</option>
+                  <option value="GAS">GAS</option>
+                  <option value="MOBILE">MOBILE</option>
+                  <option value="INTERNET">INTERNET</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Protocol</label>
+                <select
+                  value={newBiller.protocol_type}
+                  onChange={(e) => setNewBiller((p) => ({ ...p, protocol_type: e.target.value }))}
+                  className="nile-input"
+                >
+                  <option value="REST_JSON">REST_JSON</option>
+                  <option value="SOAP_XML">SOAP_XML</option>
+                  <option value="ASYNC_WEBHOOK">ASYNC_WEBHOOK</option>
+                  <option value="BATCH_CSV">BATCH_CSV</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Endpoint URL</label>
+                <input
+                  required
+                  value={newBiller.endpoint_url}
+                  onChange={(e) => setNewBiller((p) => ({ ...p, endpoint_url: e.target.value }))}
+                  className="nile-input font-mono"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Input Field Key</label>
+                <input
+                  required
+                  value={newBiller.input_key}
+                  onChange={(e) => setNewBiller((p) => ({ ...p, input_key: e.target.value }))}
+                  className="nile-input font-mono"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Input Regex</label>
+                <input
+                  required
+                  value={newBiller.input_regex}
+                  onChange={(e) => setNewBiller((p) => ({ ...p, input_regex: e.target.value }))}
+                  className="nile-input font-mono"
+                  dir="ltr"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button type="submit" disabled={busy} className="nile-btn-primary flex-1 text-xs">
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Create Biller
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateBillerOpen(false)}
+                className="nile-btn-secondary text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Biller Modal */}
+      {editingBiller && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-obsidian-950/60 backdrop-blur-[1px]"
+            onClick={() => setEditingBiller(null)}
+          />
+          <form
+            onSubmit={handleSaveEditedBiller}
+            className="relative w-full max-w-md nile-card p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between">
+              <h3 className="text-base font-bold text-[#0A1628]">
+                Edit Biller: {editingBiller.code}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingBiller(null)}
+                className="p-1 text-[#667085]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1">Display Name</label>
+                <input
+                  required
+                  value={editingBiller.name}
+                  onChange={(e) =>
+                    setEditingBiller((p) => (p ? { ...p, name: e.target.value } : null))
+                  }
+                  className="nile-input"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Endpoint URL</label>
+                <input
+                  value={editingBiller.endpoint_url || ''}
+                  onChange={(e) =>
+                    setEditingBiller((p) => (p ? { ...p, endpoint_url: e.target.value } : null))
+                  }
+                  placeholder="http://mock-billers:8001/electroco"
+                  className="nile-input font-mono"
+                  dir="ltr"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button type="submit" disabled={busy} className="nile-btn-primary flex-1 text-xs">
+                Save Changes
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingBiller(null)}
+                className="nile-btn-secondary text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

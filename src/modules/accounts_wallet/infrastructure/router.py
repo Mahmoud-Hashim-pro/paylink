@@ -23,6 +23,7 @@ from src.modules.accounts_wallet.infrastructure.auth_deps import (
     get_correlation_id,
     get_current_user,
     require_roles,
+    write_audit_log,
 )
 
 router = APIRouter(tags=["Accounts, Auth & Wallets"])
@@ -30,16 +31,19 @@ _service = AccountsWalletService()
 
 
 class RegisterRequest(BaseModel):
-    national_id: str = Field(..., examples=["29905120101234"])
+    national_id: str | None = Field(default=None, examples=["29905120101234"])
     full_name: str = Field(..., examples=["Karim El-Sayed"])
+    email: str | None = Field(default=None, examples=["karim@example.com"])
     phone_number: str = Field(..., examples=["+201012345678"])
     password: str = Field(..., examples=["StrongPass#2026"])
     locale: str = Field(default="en-US", examples=["en-US"])
 
 
 class LoginRequest(BaseModel):
-    phone_number: str = Field(..., examples=["+201000000001"])
-    password: str = Field(..., examples=["PayLinkAdmin#2026"])
+    identifier: str | None = Field(default=None, examples=["user@example.com"])
+    email: str | None = Field(default=None, examples=["user@example.com"])
+    phone_number: str | None = Field(default=None, examples=["+201012345678"])
+    password: str = Field(..., examples=["YourPassword#2026"])
 
 
 class RefreshRequest(BaseModel):
@@ -62,6 +66,13 @@ class TopUpRequest(BaseModel):
 
 class BlockAccountRequest(BaseModel):
     reason: str = Field(default="", examples=["Suspected unauthorized activity"])
+
+
+class UpdateProfileRequest(BaseModel):
+    full_name: str | None = Field(
+        default=None, min_length=2, max_length=160, examples=["Karim El-Sayed"]
+    )
+    locale: str | None = Field(default=None, pattern="^(en-US|ar-EG)$", examples=["ar-EG"])
 
 
 class OnboardAgentRequest(BaseModel):
@@ -117,6 +128,7 @@ def register_account(
         db,
         national_id=body.national_id,
         full_name=body.full_name,
+        email=body.email,
         phone_number=body.phone_number,
         password=body.password,
         locale=body.locale,
@@ -148,14 +160,14 @@ def register_account(
     },
 )
 def login(body: LoginRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Verifies phone number and Argon2id password hash, then issues signed HS256 `access_token`
-    and `refresh_token` JWTs.
+    """Verifies email or Egyptian phone number plus Argon2id password hash, then issues signed
+    HS256 `access_token` and `refresh_token` JWTs.
 
-    **How to test:** Click **Try it out** → **Execute** using the prefilled Admin account
-    (`+201000000001` / `PayLinkAdmin#2026`), copy `access_token`, and paste it into the top-right
-    **Authorize** dialog to unlock all protected Swagger routes.
+    **How to test:** Provide `identifier` (or `email` / `phone_number`) and `password`, click
+    **Execute**, copy `access_token`, and paste it into the top-right **Authorize** dialog.
     """
-    return _service.login(db, phone_number=body.phone_number, password=body.password)
+    ident = body.identifier or body.email or body.phone_number or ""
+    return _service.login(db, phone_number=ident, password=body.password)
 
 
 @router.post(
@@ -223,6 +235,132 @@ def verify_account(
         reason=body.reason if body else "KYC verified",
         correlation_id=get_correlation_id(request),
     )
+
+
+def _serialize_my_profile(db: Session, actor: UserModel) -> dict[str, Any]:
+    user = (
+        db.scalars(
+            select(UserModel)
+            .options(joinedload(UserModel.wallet), joinedload(UserModel.agent_profile))
+            .where(UserModel.id == actor.id)
+        )
+        .unique()
+        .one()
+    )
+    avail, held = (
+        compute_wallet_balances(db, user.wallet.id)
+        if user.wallet
+        else (Decimal("0.00"), Decimal("0.00"))
+    )
+    return {
+        "user_id": str(user.id),
+        "wallet_id": str(user.wallet.id) if user.wallet else None,
+        "full_name": user.full_name,
+        "email": user.email,
+        "phone_number": user.phone_number,
+        "national_id_masked": None
+        if user.national_id.startswith("399")
+        else f"{user.national_id[:4]}******{user.national_id[-4:]}",
+        "role": user.role,
+        "status": user.status,
+        "verification_level": user.verification_level,
+        "blocked_until": user.blocked_until.isoformat() if user.blocked_until else None,
+        "locale": user.locale,
+        "available_balance": format_egp(avail),
+        "held_balance": format_egp(held),
+        "terminal_id": user.agent_profile.terminal_id if user.agent_profile else None,
+        "shop_name": user.agent_profile.shop_name if user.agent_profile else None,
+        "created_at": user.created_at.isoformat(),
+    }
+
+
+@router.get(
+    "/api/v1/accounts/me",
+    summary="Read Authenticated User Profile, KYC Tier & Live Balances",
+    responses={
+        200: {
+            "description": "Live authenticated account profile with masked National ID and locale.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "user_id": "11111111-2222-3333-4444-555555555555",
+                        "wallet_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                        "full_name": "Karim El-Sayed",
+                        "phone_number": "+201012345678",
+                        "national_id_masked": "2990******1234",
+                        "role": "CUSTOMER",
+                        "status": "ACTIVE",
+                        "verification_level": "BASIC",
+                        "blocked_until": None,
+                        "locale": "en-US",
+                        "available_balance": "2500.00",
+                        "held_balance": "0.00",
+                        "terminal_id": None,
+                        "shop_name": None,
+                        "created_at": "2026-12-16T12:00:00+00:00",
+                    }
+                }
+            },
+        }
+    },
+)
+def get_my_profile(
+    actor: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Returns the live profile, KYC verification level, account status, velocity freeze timestamp,
+    preferred notification locale (`en-US` / `ar-EG`), and live ledger balances for the currently
+    authenticated user. **Read-only (`GET`).**"""
+    return _serialize_my_profile(db, actor)
+
+
+@router.patch(
+    "/api/v1/accounts/me",
+    summary="Update Own Profile Name or Notification Language (US-40)",
+    responses={
+        200: {
+            "description": "Updated profile persisted and logged in audit_logs.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "user_id": "11111111-2222-3333-4444-555555555555",
+                        "full_name": "Karim El-Sayed",
+                        "locale": "ar-EG",
+                    }
+                }
+            },
+        }
+    },
+)
+def update_my_profile(
+    body: UpdateProfileRequest,
+    request: Request,
+    actor: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Updates the signed-in user's `full_name` and/or preferred notification template `locale`
+    (`en-US` or `ar-EG` for US-40 bilingual SMS/Push receipts) with immutable audit logging."""
+    before = {"full_name": actor.full_name, "locale": actor.locale}
+    if body.full_name is not None and body.full_name.strip():
+        actor.full_name = body.full_name.strip()
+    if body.locale is not None:
+        actor.locale = body.locale
+    after = {"full_name": actor.full_name, "locale": actor.locale}
+    if before != after:
+        write_audit_log(
+            db,
+            actor_id=actor.id,
+            actor_role=actor.role,
+            action_type="UPDATE_PROFILE",
+            entity_type="user",
+            entity_id=actor.id,
+            reason="Self-service profile/locale update",
+            before_state=before,
+            after_state=after,
+            correlation_id=get_correlation_id(request),
+        )
+        db.commit()
+    return _serialize_my_profile(db, actor)
 
 
 @router.get(
@@ -595,6 +733,7 @@ def list_accounts_for_support(
                 "user_id": str(u.id),
                 "wallet_id": str(u.wallet.id) if u.wallet else None,
                 "full_name": u.full_name,
+                "email": u.email,
                 "phone_number": u.phone_number,
                 "national_id_masked": f"{u.national_id[:4]}******{u.national_id[-4:]}",
                 "role": u.role,

@@ -41,6 +41,10 @@ def seed_initial_data(db: Session) -> None:
     default_admin_pw = os.getenv("SEED_ADMIN_PASSWORD", "PayLinkAdmin#2026")
     default_support_pw = os.getenv("SEED_SUPPORT_PASSWORD", "PayLinkSupport#2026")
     default_agent_pw = os.getenv("SEED_AGENT_PASSWORD", "PayLinkAgent#2026")
+    owner_admin_email = (
+        os.getenv("SEED_OWNER_ADMIN_EMAIL", "modihashim2006@gmail.com").strip().lower()
+    )
+    owner_admin_pw = os.getenv("SEED_OWNER_ADMIN_PASSWORD", "12345678")
 
     _ensure_user_with_wallet(
         db,
@@ -48,6 +52,7 @@ def seed_initial_data(db: Session) -> None:
         wallet_id=PAYLINK_REVENUE_WALLET_ID,
         national_id="29001010000001",
         full_name="PayLink Platform Admin",
+        email="admin@paylink.eg",
         phone_number="+201000000001",
         password=default_admin_pw,
         role="ADMIN",
@@ -55,8 +60,19 @@ def seed_initial_data(db: Session) -> None:
     )
     _ensure_user_with_wallet(
         db,
+        national_id="30601010000009",
+        full_name="Mahmoud Hashim (Admin)",
+        email=owner_admin_email,
+        phone_number="+201000000009",
+        password=owner_admin_pw,
+        role="ADMIN",
+        verification_level="VERIFIED",
+    )
+    _ensure_user_with_wallet(
+        db,
         national_id="29001010000002",
         full_name="PayLink Support Officer",
+        email="support@paylink.eg",
         phone_number="+201000000002",
         password=default_support_pw,
         role="SUPPORT",
@@ -66,6 +82,7 @@ def seed_initial_data(db: Session) -> None:
         db,
         national_id="29001010000003",
         full_name="Cairo Retail Agent",
+        email="agent@paylink.eg",
         phone_number="+201000000003",
         password=default_agent_pw,
         role="AGENT",
@@ -312,15 +329,20 @@ def _ensure_user_with_wallet(
     password: str,
     role: str,
     verification_level: str,
+    email: str | None = None,
     user_id: uuid.UUID | None = None,
     wallet_id: uuid.UUID | None = None,
 ) -> UserModel:
+    clean_email = email.strip().lower() if email else None
     user = db.scalar(select(UserModel).where(UserModel.phone_number == phone_number))
+    if user is None and clean_email:
+        user = db.scalar(select(UserModel).where(UserModel.email == clean_email))
     if user is None:
         user = UserModel(
             id=user_id or uuid.uuid4(),
             national_id=national_id,
             full_name=full_name,
+            email=clean_email,
             phone_number=phone_number,
             password_hash=_cached_seed_hash(password),
             role=role,
@@ -328,6 +350,9 @@ def _ensure_user_with_wallet(
             verification_level=verification_level,
         )
         db.add(user)
+        db.flush()
+    elif clean_email and not user.email:
+        user.email = clean_email
         db.flush()
 
     wallet = db.scalar(select(WalletModel).where(WalletModel.user_id == user.id))

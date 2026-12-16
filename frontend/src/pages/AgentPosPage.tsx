@@ -4,9 +4,11 @@ import {
   Banknote,
   CheckCircle2,
   Coins,
+  Download,
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Store,
   TrendingUp,
 } from 'lucide-react';
@@ -25,6 +27,7 @@ import {
   ApiError,
   BillerItem,
   generateIdempotencyKey,
+  InquiryResponse,
   PaymentListItem,
   PaymentReceipt,
   WalletView,
@@ -32,12 +35,20 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { PaymentStatusBadge } from '../components/StatusBadges';
+import { exportRowsToCsv } from '../components/uiHelpers';
 
-export const AgentPosPage: React.FC = () => {
+interface AgentPosPageProps {
+  section?: 'assisted' | 'cash' | 'commissions';
+}
+
+export const AgentPosPage: React.FC<AgentPosPageProps> = ({ section }) => {
   const { session } = useAuth();
   const { t } = useI18n();
 
-  const [tab, setTab] = useState<'assisted' | 'cash' | 'commissions'>('assisted');
+  const [tab, setTab] = useState<'assisted' | 'cash' | 'commissions'>(section ?? 'assisted');
+  useEffect(() => {
+    if (section) setTab(section);
+  }, [section]);
   const [wallet, setWallet] = useState<WalletView | null>(null);
   const [billers, setBillers] = useState<BillerItem[]>([]);
   const [commissions, setCommissions] = useState<AgentCommissionsResponse | null>(null);
@@ -46,8 +57,10 @@ export const AgentPosPage: React.FC = () => {
 
   // Assisted bill pay state
   const [billerCode, setBillerCode] = useState('ELECTROCO');
-  const [inputVal, setInputVal] = useState('87654321');
-  const [billAmt, setBillAmt] = useState('300.00');
+  const [inputVal, setInputVal] = useState('123456789');
+  const [billAmt, setBillAmt] = useState('350.00');
+  const [onBehalfCustomerId, setOnBehalfCustomerId] = useState('');
+  const [quote, setQuote] = useState<InquiryResponse | null>(null);
   const [payReceipt, setPayReceipt] = useState<PaymentReceipt | null>(null);
 
   // Cash deposit state
@@ -91,10 +104,31 @@ export const AgentPosPage: React.FC = () => {
   const handleSelectBiller = (code: string) => {
     setBillerCode(code);
     setPayReceipt(null);
-    if (code === 'ELECTROCO') setInputVal('87654321');
-    else if (code === 'AQUACO') setInputVal('AQ-POS-1001');
+    setQuote(null);
+    if (code === 'ELECTROCO') setInputVal('123456789');
+    else if (code === 'AQUACO') setInputVal('WATER-001');
     else if (code === 'TOPUPNET') setInputVal('+201012345678');
     else if (code === 'NETCO') setInputVal('NET-POS-442');
+  };
+
+  const handleInquire = async () => {
+    if (!session) return;
+    setBusy(true);
+    setError(null);
+    setQuote(null);
+    try {
+      const res = await api.inquireBill(session.accessToken, {
+        biller_code: billerCode,
+        customer_inputs: { [inputFieldKey(billerCode)]: inputVal },
+        quote_amount: billAmt.trim() || undefined,
+      });
+      setQuote(res);
+      setBillAmt(res.bill_amount);
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.code}: ${err.message}` : 'Inquiry failed.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleReplenishFloat = async () => {
@@ -130,6 +164,7 @@ export const AgentPosPage: React.FC = () => {
           biller_code: billerCode,
           bill_amount: billAmt,
           customer_inputs: { [inputFieldKey(billerCode)]: inputVal },
+          customer_id: onBehalfCustomerId.trim() || undefined,
         },
         generateIdempotencyKey('POS-PAY')
       );
@@ -242,7 +277,8 @@ export const AgentPosPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (shown only when used standalone without sidebar section prop) */}
+      {!section && (
       <div className="flex flex-wrap gap-2 border-b border-[#E4E8EE] pb-3">
         {[
           { key: 'assisted' as const, label: t.agent.tabAssistedPay },
@@ -265,6 +301,7 @@ export const AgentPosPage: React.FC = () => {
           </button>
         ))}
       </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-[#FECDCA] bg-[#FEF3F2] p-3.5 text-xs text-[#B42318] flex items-center gap-2">
@@ -327,13 +364,61 @@ export const AgentPosPage: React.FC = () => {
               </div>
             </div>
 
-            <button type="submit" disabled={busy} className="nile-btn-primary">
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              <span>{t.customer.payNowBtn}</span>
-            </button>
+            <div>
+              <label className="block text-xs font-semibold text-[#344054] mb-1.5">
+                On Behalf of Customer UUID (Optional — US-17)
+              </label>
+              <input
+                type="text"
+                value={onBehalfCustomerId}
+                onChange={(e) => setOnBehalfCustomerId(e.target.value)}
+                placeholder="Leave blank for anonymous walk-in customer"
+                className="nile-input font-mono text-xs"
+                dir="ltr"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {billerCode !== 'NETCO' && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleInquire}
+                  className="nile-btn-secondary"
+                >
+                  <Search className="h-4 w-4" />
+                  <span>{t.customer.inquireBtn}</span>
+                </button>
+              )}
+              <button type="submit" disabled={busy} className="nile-btn-primary">
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{t.customer.payNowBtn}</span>
+              </button>
+            </div>
           </form>
 
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5 space-y-4">
+            {quote && (
+              <div className="nile-card p-5 space-y-2.5 text-xs border-t-4 border-t-obsidian-900">
+                <div className="font-bold text-sm text-[#0A1628]">Live Quote (UC-13)</div>
+                <div className="flex justify-between">
+                  <span className="text-[#667085]">Subscriber</span>
+                  <span className="font-semibold text-[#0A1628]">{quote.customer_name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#667085]">Bill + Fee</span>
+                  <span className="tabular-num font-bold text-[#0A1628]">
+                    {quote.bill_amount} + {quote.service_fee} = {quote.total_amount} EGP
+                  </span>
+                </div>
+                <div className="flex justify-between text-nile-700 font-bold">
+                  <span>Est. 40% Commission</span>
+                  <span className="tabular-num">
+                    +{(parseFloat(quote.service_fee) * 0.4).toFixed(2)} EGP
+                  </span>
+                </div>
+              </div>
+            )}
             {payReceipt ? (
               <div className="nile-card p-6 space-y-4 border-t-4 border-t-nile-600">
                 <div className="flex items-center justify-between">
@@ -447,6 +532,25 @@ export const AgentPosPage: React.FC = () => {
           </div>
 
           <div className="nile-card overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E4E8EE] bg-[#FAFBFD]">
+              <span className="text-xs font-bold text-[#0A1628]">
+                Itemized 40% Commission Statement ({commissions?.count ?? 0})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  exportRowsToCsv(
+                    'paylink-agent-commissions.csv',
+                    ['Reference', 'Commission EGP', 'Date'],
+                    (commissions?.commissions ?? []).map((c) => [c.reference_id, c.amount, c.created_at])
+                  )
+                }
+                className="nile-btn-secondary py-1 px-2.5 text-[11px]"
+              >
+                <Download className="h-3 w-3" />
+                <span>Export CSV</span>
+              </button>
+            </div>
             <table className="w-full text-xs text-start">
               <thead className="bg-[#F8FAFC] text-[#556275] border-b border-[#E4E8EE]">
                 <tr>
