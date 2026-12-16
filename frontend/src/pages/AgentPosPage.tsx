@@ -298,7 +298,10 @@ export const AgentPosPage: React.FC = () => {
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-[#344054] mb-1.5">
-                  {inputFieldKey(billerCode)}
+                  {inputFieldKey(billerCode)
+                    .split('_')
+                    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+                    .join(' ')}
                 </label>
                 <input
                   type="text"
