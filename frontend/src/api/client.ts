@@ -39,6 +39,54 @@ export interface HealthResponse {
   database: string;
   version: string;
   broker: string;
+  billers?: Record<string, string>;
+}
+
+export interface UserProfile {
+  user_id: string;
+  wallet_id: string | null;
+  full_name: string;
+  email: string | null;
+  phone_number: string;
+  national_id_masked: string | null;
+  role: 'CUSTOMER' | 'AGENT' | 'SUPPORT' | 'ADMIN';
+  status: string;
+  verification_level: 'BASIC' | 'VERIFIED';
+  blocked_until: string | null;
+  locale: 'en-US' | 'ar-EG' | string;
+  available_balance: string;
+  held_balance: string;
+  terminal_id: string | null;
+  shop_name: string | null;
+  created_at: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  payment_id: string;
+  payment_reference: string;
+  channel: string;
+  recipient_address: string;
+  template_code: string;
+  rendered_message: string;
+  delivery_status: string;
+  attempt_count: number;
+  last_error: string | null;
+  created_at: string;
+}
+
+export interface CreateBillerPayload {
+  code: string;
+  name: string;
+  category: string;
+  protocol_type: string;
+  endpoint_url: string;
+  active_api_version: string;
+  service_code: string;
+  service_display_name: string;
+  required_input_fields: Record<string, { regex?: string; label?: string }>;
+  min_amount: string;
+  max_amount: string;
 }
 
 export interface BillerServiceItem {
@@ -58,6 +106,7 @@ export interface BillerItem {
   category: string;
   protocol_type: string;
   active_api_version: string;
+  endpoint_url?: string;
   is_active: boolean;
   services: BillerServiceItem[];
 }
@@ -76,6 +125,9 @@ export interface LoginResponse {
   token_type: string;
   user_id: string;
   wallet_id: string | null;
+  full_name?: string;
+  email?: string | null;
+  phone_number?: string;
   role: 'CUSTOMER' | 'AGENT' | 'SUPPORT' | 'ADMIN';
   verification_level: 'BASIC' | 'VERIFIED';
   terminal_id: string | null;
@@ -213,7 +265,8 @@ export interface OnboardAgentPayload {
 }
 
 export interface OnboardAgentResponse {
-  user_id: string;
+  user_id?: string;
+  agent_id?: string;
   wallet_id: string;
   role: string;
   terminal_id: string;
@@ -392,7 +445,10 @@ async function request<T>(
 }
 
 export const api = {
-  health: () => request<HealthResponse>('/health').then((r) => r.data),
+  health: (includeBillers = false) =>
+    request<HealthResponse>(includeBillers ? '/health?include_billers=true' : '/health').then(
+      (r) => r.data
+    ),
   billersHealth: () =>
     request<{ app: string; billers: Record<string, string> }>('/health/billers').then(
       (r) => r.data
@@ -400,8 +456,9 @@ export const api = {
   publicCatalog: () => request<PublicCatalogResponse>('/catalog').then((r) => r.data),
 
   register: (payload: {
-    national_id: string;
+    national_id?: string;
     full_name: string;
+    email?: string;
     phone_number: string;
     password: string;
     locale: string;
@@ -410,15 +467,16 @@ export const api = {
       user_id: string;
       wallet_id: string;
       full_name: string;
+      email?: string | null;
       phone_number: string;
       role: string;
       verification_level: string;
     }>('/api/v1/accounts/register', { method: 'POST', body: payload }).then((r) => r.data),
 
-  login: (phone_number: string, password: string) =>
+  login: (identifier: string, password: string) =>
     request<LoginResponse>('/api/v1/auth/login', {
       method: 'POST',
-      body: { phone_number, password },
+      body: { identifier, password },
     }).then((r) => r.data),
 
   refresh: (refresh_token: string) =>
@@ -426,6 +484,32 @@ export const api = {
       method: 'POST',
       body: { refresh_token },
     }).then((r) => r.data),
+
+  getMyProfile: (token: string) =>
+    request<UserProfile>('/api/v1/accounts/me', { token }).then((r) => r.data),
+
+  updateMyProfile: (token: string, payload: { full_name?: string; locale?: 'en-US' | 'ar-EG' }) =>
+    request<UserProfile>('/api/v1/accounts/me', {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }).then((r) => r.data),
+
+  listNotifications: (
+    token: string,
+    opts?: { channel?: string; status?: string; scope?: 'me' | 'all'; limit?: number }
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.channel) params.set('channel', opts.channel);
+    if (opts?.status) params.set('status', opts.status);
+    if (opts?.scope) params.set('scope', opts.scope);
+    if (opts?.limit) params.set('limit', String(opts.limit));
+    const qs = params.toString();
+    return request<{ count: number; notifications: NotificationItem[] }>(
+      `/api/v1/notifications${qs ? `?${qs}` : ''}`,
+      { token }
+    ).then((r) => r.data);
+  },
 
   listBillers: (token: string) =>
     request<{ count: number; billers: BillerItem[] }>('/api/v1/billers', { token }).then(
@@ -502,6 +586,17 @@ export const api = {
     request<{ count: number; payments: PaymentListItem[] }>(`/api/v1/payments?limit=${limit}`, {
       token,
     }).then((r) => r.data),
+
+  getPaymentReceipt: (token: string, reference: string) =>
+    request<PaymentReceipt>(`/api/v1/payments/${encodeURIComponent(reference)}`, { token }).then(
+      (r) => r.data
+    ),
+
+  listMyRefundRequests: (token: string) =>
+    request<{ count: number; refund_requests: RefundRequestItem[] }>(
+      '/api/v1/refund-requests/me',
+      { token }
+    ).then((r) => r.data),
 
   createRefundRequest: (token: string, paymentId: string, reason: string) =>
     request<{
@@ -606,10 +701,22 @@ export const api = {
       (r) => r.data
     ),
 
+  adminCreateBiller: (token: string, payload: CreateBillerPayload) =>
+    request<BillerItem>('/api/v1/admin/billers', {
+      method: 'POST',
+      token,
+      body: payload,
+    }).then((r) => r.data),
+
   adminUpdateBiller: (
     token: string,
     code: string,
-    updates: { is_active?: boolean; active_api_version?: string; name?: string }
+    updates: {
+      is_active?: boolean;
+      active_api_version?: string;
+      name?: string;
+      endpoint_url?: string;
+    }
   ) =>
     request<BillerItem>(`/api/v1/admin/billers/${code}`, {
       method: 'PATCH',

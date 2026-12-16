@@ -28,13 +28,21 @@ import {
   PaymentStatusBadge,
 } from '../components/StatusBadges';
 
-export const SupportConsolePage: React.FC = () => {
+interface SupportConsolePageProps {
+  section?: 'forensics' | 'accounts' | 'refunds' | 'discrepancies';
+}
+
+export const SupportConsolePage: React.FC<SupportConsolePageProps> = ({ section }) => {
   const { session } = useAuth();
   const { t } = useI18n();
 
   const [tab, setTab] = useState<'forensics' | 'accounts' | 'refunds' | 'discrepancies'>(
-    'forensics'
+    section ?? 'forensics'
   );
+  const [accountQuery, setAccountQuery] = useState('');
+  useEffect(() => {
+    if (section) setTab(section);
+  }, [section]);
   const [recentPayments, setRecentPayments] = useState<PaymentListItem[]>([]);
   const [accounts, setAccounts] = useState<SupportAccountItem[]>([]);
   const [refunds, setRefunds] = useState<RefundRequestItem[]>([]);
@@ -229,7 +237,8 @@ export const SupportConsolePage: React.FC = () => {
         </button>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs (hidden when driven by dedicated sidebar route) */}
+      {!section && (
       <div className="flex flex-wrap gap-2 border-b border-[#E4E8EE] pb-3">
         {[
           { key: 'forensics' as const, label: t.support.tabForensics },
@@ -253,6 +262,7 @@ export const SupportConsolePage: React.FC = () => {
           </button>
         ))}
       </div>
+      )}
 
       {banner && (
         <div
@@ -477,16 +487,28 @@ export const SupportConsolePage: React.FC = () => {
       {/* TAB 2: ACCOUNTS & KYC */}
       {tab === 'accounts' && (
         <div className="space-y-4">
-          <div className="nile-card p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-            <label className="text-xs font-bold text-[#344054] shrink-0">
-              {t.support.auditReasonLabel}:
-            </label>
-            <input
-              type="text"
-              value={auditReason}
-              onChange={(e) => setAuditReason(e.target.value)}
-              className="nile-input text-xs"
-            />
+          <div className="nile-card p-4 grid md:grid-cols-2 gap-3">
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-[#8A96A8] absolute top-3 start-3" />
+              <input
+                type="text"
+                value={accountQuery}
+                onChange={(e) => setAccountQuery(e.target.value)}
+                placeholder="Search name, phone, or role..."
+                className="nile-input ps-9 text-xs"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-bold text-[#344054] shrink-0">
+                {t.support.auditReasonLabel}:
+              </label>
+              <input
+                type="text"
+                value={auditReason}
+                onChange={(e) => setAuditReason(e.target.value)}
+                className="nile-input text-xs"
+              />
+            </div>
           </div>
 
           <div className="nile-card overflow-hidden">
@@ -503,7 +525,17 @@ export const SupportConsolePage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EDF1F5]">
-                  {accounts.map((acc) => (
+                  {accounts
+                    .filter((a) => {
+                      const q = accountQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        a.full_name.toLowerCase().includes(q) ||
+                        a.phone_number.toLowerCase().includes(q) ||
+                        a.role.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((acc) => (
                     <tr key={acc.user_id} className="hover:bg-[#FAFBFD]">
                       <td className="py-3 px-4">
                         <div className="font-semibold text-[#0A1628]">{acc.full_name}</div>

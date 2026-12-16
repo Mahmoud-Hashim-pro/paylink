@@ -26,7 +26,7 @@ import { RouteKey } from '../components/AppShell';
 import { PaymentStatusBadge, ProtocolBadge } from '../components/StatusBadges';
 
 interface LandingPageProps {
-  onNavigate: (route: RouteKey) => void;
+  onNavigate: (route: RouteKey, query?: Record<string, string>) => void;
 }
 
 const FSM_STATES: Array<{
@@ -125,7 +125,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
           ? 'support'
           : session.role === 'AGENT'
             ? 'agent'
-            : 'customer';
+            : 'dashboard';
     onNavigate(target);
   };
 
@@ -153,10 +153,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 <span>{session ? t.nav.openConsole : t.landing.ctaPrimary}</span>
                 <ArrowIcon className="h-4 w-4" />
               </button>
-              <a href="#live-catalog" className="nile-btn-secondary px-5 py-3">
+              <button onClick={() => onNavigate('billers')} className="nile-btn-secondary px-5 py-3">
                 <Globe className="h-4 w-4 text-nile-600" />
                 <span>{t.landing.ctaSecondary}</span>
-              </a>
+              </button>
+              <button onClick={() => onNavigate('use-cases')} className="nile-btn-secondary px-5 py-3">
+                <Layers className="h-4 w-4 text-brass-600" />
+                <span>{locale === 'ar' ? 'مختبر الـ 40 حالة استخدام' : '40 Use Cases & Lab'}</span>
+              </button>
             </div>
           </div>
 
@@ -311,14 +315,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             </h2>
             <p className="text-sm text-[#556275] mt-1">{t.landing.catalogSub}</p>
           </div>
-          <a
-            href="/catalog"
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs font-mono font-semibold text-nile-700 hover:underline"
-          >
-            GET /catalog (JSON-LD) ↗
-          </a>
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => onNavigate('billers')}
+              className="text-xs font-semibold text-nile-700 hover:underline"
+            >
+              {locale === 'ar' ? 'عرض الدليل الكامل ←' : 'Open Full Directory →'}
+            </button>
+            <a
+              href="/catalog"
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-mono font-semibold text-[#667085] hover:text-nile-700 hover:underline"
+            >
+              GET /catalog (JSON-LD) ↗
+            </a>
+          </div>
         </div>
 
         {loadingCatalog ? (
@@ -492,6 +504,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
 
       <footer className="pt-6 border-t border-[#E4E8EE] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#667085]">
         <span>{t.landing.footerTeam}</span>
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+          <a href="/docs" target="_blank" rel="noreferrer" className="hover:text-nile-700 hover:underline">
+            /docs
+          </a>
+          <a href="/catalog" target="_blank" rel="noreferrer" className="hover:text-nile-700 hover:underline">
+            /catalog
+          </a>
+          <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="hover:text-nile-700 hover:underline">
+            /sitemap.xml
+          </a>
+          <a href="/robots.txt" target="_blank" rel="noreferrer" className="hover:text-nile-700 hover:underline">
+            /robots.txt
+          </a>
+        </div>
         <span className="font-mono">
           Mahmoud Hashim (20246155) · John Sameh (20246040) · Mohamed Tamer (20246094)
         </span>

@@ -23,6 +23,7 @@ from src.infrastructure import models  # noqa: F401
 from src.infrastructure.database import (
     Base,
     ensure_immutability_triggers,
+    ensure_schema_extensions,
     get_db,
     get_engine,
     get_session_factory,
@@ -41,6 +42,7 @@ from src.modules.notifications.application.observers import (
     PushNotificationObserver,
     SMSNotificationObserver,
 )
+from src.modules.notifications.infrastructure.router import router as notifications_router
 from src.modules.payment_processing.application.payment_service import PaymentProcessingService
 from src.modules.payment_processing.infrastructure.router import router as payment_router
 from src.modules.reconciliation.application.reconciliation_service import ReconciliationService
@@ -50,6 +52,7 @@ from src.modules.reconciliation.infrastructure.router import router as reconcili
 def _bootstrap_database() -> None:
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
+    ensure_schema_extensions(engine)
     ensure_immutability_triggers(engine)
     with get_session_factory()() as db:
         seed_initial_data(db)
@@ -127,6 +130,13 @@ def create_app(
                 "support resolution workflows for flagged discrepancies."
             ),
         },
+        {
+            "name": "Notifications & Receipts",
+            "description": (
+                "Read-only (`GET`) inbox of bilingual SMS and Push delivery receipts emitted by "
+                "the Observer & Command 3-retry pipeline (US-22, US-23, US-40)."
+            ),
+        },
     ]
 
     application = FastAPI(
@@ -142,10 +152,9 @@ def create_app(
             "changing anything on the website.\n"
             "- **Green (`POST`) and Yellow/Orange (`PUT` / `PATCH`) endpoints** write directly "
             "to PostgreSQL 16 and immediately reflect in the web portal (`http://localhost:3000`).\n"
-            "- **To test protected routes:** Call `POST /api/v1/auth/login` (e.g., Admin "
-            "`+201000000001` / `PayLinkAdmin#2026`, Support `+201000000002` / "
-            "`PayLinkSupport#2026`, Agent `+201000000003` / `PayLinkAgent#2026`), copy "
-            "`access_token`, click **Authorize** at the top right, and paste the token."
+            "- **To test protected routes:** Call `POST /api/v1/auth/login` with your registered "
+            "email or mobile number and password, copy `access_token`, click **Authorize** at the "
+            "top right, and paste the token."
         ),
         openapi_version="3.1.0",
         openapi_tags=openapi_tags,
@@ -368,6 +377,7 @@ def create_app(
     application.include_router(fees_router)
     application.include_router(payment_router)
     application.include_router(reconciliation_router)
+    application.include_router(notifications_router)
 
     return application
 

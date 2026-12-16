@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import secrets
 import threading
 import uuid
 from contextlib import contextmanager
@@ -88,40 +90,66 @@ def compute_wallet_balances(db: Session, wallet_id: uuid.UUID) -> tuple[Decimal,
     return quantize_egp(avail or ZERO_EGP), quantize_egp(held or ZERO_EGP)
 
 
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_egyptian_phone(raw: str) -> str:
+    cleaned = raw.strip().replace(" ", "").replace("-", "")
+    if re.fullmatch(r"01[0125]\d{8}", cleaned):
+        return f"+2{cleaned}"
+    return cleaned
+
+
+def _generate_unique_internal_nid(db: Session) -> str:
+    for _ in range(10):
+        candidate = "399" + "".join(str(secrets.randbelow(10)) for _ in range(11))
+        if db.scalar(select(UserModel.id).where(UserModel.national_id == candidate)) is None:
+            return candidate
+    return "399" + str(uuid.uuid4().int % 10**11).zfill(11)
+
+
 class AccountsWalletService:
     def register_customer(
         self,
         db: Session,
         *,
-        national_id: str,
+        national_id: str | None = None,
         full_name: str,
+        email: str | None = None,
         phone_number: str,
         password: str,
         locale: str = "en-US",
         correlation_id: str,
     ) -> dict[str, Any]:
-        nid = validate_egyptian_national_id(national_id)
-        phone = validate_egyptian_phone(phone_number)
+        nid = (
+            validate_egyptian_national_id(national_id)
+            if national_id is not None and national_id.strip() != ""
+            else _generate_unique_internal_nid(db)
+        )
+        phone = validate_egyptian_phone(_normalize_egyptian_phone(phone_number))
+        clean_email = email.strip().lower() if email and email.strip() else None
+        if clean_email and not _EMAIL_RE.fullmatch(clean_email):
+            raise ValidationDomainError("INVALID_EMAIL", "Please provide a valid email address.")
         if not full_name.strip():
             raise ValidationDomainError("INVALID_NAME", "Full name is required.")
         if len(password) < 8:
             raise ValidationDomainError("WEAK_PASSWORD", "Password must be at least 8 characters.")
 
-        existing = db.scalar(
-            select(UserModel).where(
-                (UserModel.phone_number == phone) | (UserModel.national_id == nid)
-            )
-        )
+        dup_filter = (UserModel.phone_number == phone) | (UserModel.national_id == nid)
+        if clean_email:
+            dup_filter = dup_filter | (func.lower(UserModel.email) == clean_email)
+        existing = db.scalar(select(UserModel).where(dup_filter))
         if existing is not None:
             raise DuplicateResourceError(
                 "ACCOUNT_ALREADY_EXISTS",
-                "An account with this phone number or National ID already exists.",
+                "An account with this email, phone number, or National ID already exists.",
             )
 
         user = UserModel(
             id=uuid.uuid4(),
             national_id=nid,
             full_name=full_name.strip(),
+            email=clean_email,
             phone_number=phone,
             password_hash=hash_password(password),
             role="CUSTOMER",
@@ -157,6 +185,7 @@ class AccountsWalletService:
             "user_id": str(user.id),
             "wallet_id": str(wallet.id),
             "full_name": user.full_name,
+            "email": user.email,
             "phone_number": user.phone_number,
             "role": user.role,
             "status": user.status,
@@ -268,9 +297,16 @@ class AccountsWalletService:
         }
 
     def login(self, db: Session, *, phone_number: str, password: str) -> dict[str, Any]:
-        user = db.scalar(select(UserModel).where(UserModel.phone_number == phone_number.strip()))
+        ident = phone_number.strip()
+        if not ident:
+            raise AuthenticationError("INVALID_CREDENTIALS", "Email or phone number is required.")
+        if "@" in ident:
+            user = db.scalar(select(UserModel).where(func.lower(UserModel.email) == ident.lower()))
+        else:
+            normalized = _normalize_egyptian_phone(ident)
+            user = db.scalar(select(UserModel).where(UserModel.phone_number == normalized))
         if user is None or not verify_password(password, user.password_hash):
-            raise AuthenticationError("INVALID_CREDENTIALS", "Invalid phone number or password.")
+            raise AuthenticationError("INVALID_CREDENTIALS", "Invalid email/phone or password.")
 
         settings = get_settings()
         access_token = create_jwt_token(
@@ -295,6 +331,9 @@ class AccountsWalletService:
             "token_type": "bearer",
             "user_id": str(user.id),
             "wallet_id": str(wallet.id) if wallet else None,
+            "full_name": user.full_name,
+            "email": user.email,
+            "phone_number": user.phone_number,
             "role": user.role,
             "verification_level": user.verification_level,
             "terminal_id": agent.terminal_id if agent else None,

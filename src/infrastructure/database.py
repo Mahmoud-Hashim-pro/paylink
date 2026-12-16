@@ -48,6 +48,27 @@ def build_engine(database_url: str | None = None) -> Engine:
     )
 
 
+def ensure_schema_extensions(engine: Engine) -> None:
+    """Idempotently add backward-compatible columns (e.g. users.email) on existing databases."""
+    dialect = engine.dialect.name
+    with engine.begin() as conn:
+        if dialect == "postgresql":
+            conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255);"))
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email "
+                    "ON users (email) WHERE email IS NOT NULL;"
+                )
+            )
+        elif dialect == "sqlite":
+            cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
+            if cols and "email" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(255);"))
+                conn.execute(
+                    text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email);")
+                )
+
+
 def ensure_immutability_triggers(engine: Engine) -> None:
     """Install database-level append-only triggers blocking UPDATE/DELETE on ledger_entries & audit_logs."""
     dialect = engine.dialect.name

@@ -276,6 +276,80 @@ def list_payments(
 
 
 @router.get(
+    "/api/v1/refund-requests/me",
+    summary="List My Post-Completion Dispute Refund Requests (US-27)",
+    responses={
+        200: {
+            "description": "Authenticated customer's own dispute refund requests and approval status.",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "count": 1,
+                        "refund_requests": [
+                            {
+                                "id": "55555555-6666-7777-8888-999999999999",
+                                "payment_id": "22222222-3333-4444-5555-666666666666",
+                                "payment_reference": "PAY-20261216-88412A",
+                                "total_amount": "202.50",
+                                "payment_status": "Completed",
+                                "status": "PENDING",
+                                "reason": "Meter credit did not reflect after 24 hours",
+                                "created_at": "2026-12-16T14:10:00+00:00",
+                            }
+                        ],
+                    }
+                }
+            },
+        }
+    },
+)
+def list_my_refund_requests(
+    actor: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Lists all post-completion dispute refund requests submitted by the currently signed-in user
+    so they can track `PENDING` vs `APPROVED` resolution status (US-27). **Read-only (`GET`).**"""
+    reqs = list(
+        db.scalars(
+            select(RefundRequestModel)
+            .where(RefundRequestModel.requested_by_user_id == actor.id)
+            .order_by(desc(RefundRequestModel.created_at))
+            .limit(100)
+        )
+    )
+    pay_map = (
+        {
+            p.id: p
+            for p in db.scalars(
+                select(PaymentModel).where(PaymentModel.id.in_([r.payment_id for r in reqs]))
+            )
+        }
+        if reqs
+        else {}
+    )
+    return {
+        "count": len(reqs),
+        "refund_requests": [
+            {
+                "id": str(r.id),
+                "payment_id": str(r.payment_id),
+                "payment_reference": pay_map[r.payment_id].reference_number
+                if r.payment_id in pay_map
+                else "",
+                "total_amount": format_egp(pay_map[r.payment_id].total_amount)
+                if r.payment_id in pay_map
+                else "0.00",
+                "payment_status": pay_map[r.payment_id].status if r.payment_id in pay_map else "",
+                "status": r.status,
+                "reason": r.reason,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in reqs
+        ],
+    }
+
+
+@router.get(
     "/api/v1/support/refund-requests",
     summary="Support: List Post-Completion Dispute Refund Requests",
     responses={

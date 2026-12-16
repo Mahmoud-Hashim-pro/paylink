@@ -150,7 +150,9 @@ html.dark .bg-\[\#F2F4F7\] {
 }
 
 html.dark .bg-white,
-html.dark .bg-white\/90 {
+html.dark .bg-white\/90,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
   background-color: #101b2e !important;
 }
 
@@ -230,6 +232,81 @@ html.dark .recharts-default-tooltip {
   background-color: #0c1524 !important;
   border-color: #243652 !important;
   color: #f1f5f9 !important;
+}
+
+html.dark .bg-\[\#ECF7F3\] {
+  background-color: rgba(11, 110, 79, 0.22) !important;
+}
+html.dark .text-\[\#08573E\] {
+  color: #6ee7b7 !important;
+}
+html.dark .border-\[\#B8E5D4\] {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+html.dark .bg-\[\#EEF4FF\],
+html.dark .bg-\[\#F0F7FF\] {
+  background-color: rgba(29, 78, 216, 0.2) !important;
+}
+html.dark .text-\[\#1D4ED8\],
+html.dark .text-\[\#0369A1\] {
+  color: #93c5fd !important;
+}
+html.dark .border-\[\#C7DBFF\],
+html.dark .border-\[\#BAE0FD\] {
+  border-color: rgba(96, 165, 250, 0.35) !important;
+}
+html.dark .bg-\[\#F5F3FF\] {
+  background-color: rgba(91, 33, 182, 0.22) !important;
+}
+html.dark .text-\[\#5B21B6\] {
+  color: #c4b5fd !important;
+}
+html.dark .border-\[\#DDD6FE\] {
+  border-color: rgba(167, 139, 250, 0.35) !important;
+}
+html.dark .border-\[\#F2DBA1\] {
+  border-color: rgba(232, 189, 75, 0.35) !important;
+}
+html.dark .border-\[\#FECDCA\] {
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+html.dark .bg-white\/95 {
+  background-color: rgba(16, 27, 46, 0.95) !important;
+}
+html.dark .bg-\[\#EEF2F6\] {
+  background-color: #16243b !important;
+}
+html.dark .recharts-cartesian-grid line {
+  stroke: #1f2e45 !important;
+}
+html.dark .recharts-text {
+  fill: #94a3b8 !important;
+}
+html.dark .nile-card.bg-obsidian-900 {
+  background-color: #070d18 !important;
+  border-color: #1e2f4a !important;
+}
+
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #0b1424 inset !important;
+  -webkit-text-fill-color: #f1f5f9 !important;
+  caret-color: #f1f5f9;
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: pageFadeIn 180ms ease-out;
 }
 
 /* Crisp custom scrollbars */
