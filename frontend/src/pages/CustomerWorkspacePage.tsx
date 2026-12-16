@@ -679,8 +679,33 @@ export const CustomerWorkspacePage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-[#EDF1F5]">
                   {payments.map((p) => (
-                    <tr key={p.payment_id} className="hover:bg-[#FAFBFD]">
-                      <td className="py-3 px-4 font-mono font-semibold text-[#0A1628]">
+                    <tr
+                      key={p.payment_id}
+                      onClick={() => {
+                        setReceipt({
+                          payment_id: p.payment_id,
+                          reference_number: p.reference_number,
+                          status: p.status,
+                          biller_code: p.biller_code,
+                          biller_reference: p.biller_reference,
+                          bill_amount: p.bill_amount,
+                          service_fee: p.service_fee,
+                          total_amount: p.total_amount,
+                          agent_commission: p.agent_commission,
+                          failure_reason: p.failure_reason,
+                          message: `Loaded receipt ${p.reference_number} (${p.status}).`,
+                          wallet_available_balance: wallet?.available_balance ?? '0.00',
+                          wallet_held_balance: wallet?.held_balance ?? '0.00',
+                          correlation_id: p.correlation_id,
+                          elapsed_ms: 0,
+                        });
+                        setDisputeOpen(false);
+                        setDisputeMsg(null);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="cursor-pointer hover:bg-nile-50/40 transition-colors"
+                    >
+                      <td className="py-3 px-4 font-mono font-semibold text-nile-700 underline decoration-dotted">
                         {p.reference_number}
                       </td>
                       <td className="py-3 px-4 text-[#344054] font-medium">{p.biller_name}</td>

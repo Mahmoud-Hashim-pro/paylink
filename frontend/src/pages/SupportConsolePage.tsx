@@ -442,7 +442,22 @@ export const SupportConsolePage: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-4 text-[#344054]">{p.biller_name}</td>
                       <td className="py-2.5 px-4">
-                        <PaymentStatusBadge status={p.status} />
+                        <div className="flex items-center gap-2">
+                          <PaymentStatusBadge status={p.status} />
+                          {p.status === 'Unknown' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRequery(p.reference_number);
+                              }}
+                              className="nile-btn-obsidian py-1 px-2 text-[10px]"
+                            >
+                              {t.support.requeryBtn}
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-4 text-end tabular-num font-bold">
                         {p.total_amount} EGP

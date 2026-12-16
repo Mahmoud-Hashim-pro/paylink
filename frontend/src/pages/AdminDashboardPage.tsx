@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  Store,
   ToggleRight,
 } from 'lucide-react';
 import {
@@ -28,6 +29,7 @@ import {
   BillerItem,
   DailyTotalsResponse,
   LedgerIntegrityResponse,
+  OnboardAgentResponse,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
@@ -37,14 +39,26 @@ export const AdminDashboardPage: React.FC = () => {
   const { session } = useAuth();
   const { t } = useI18n();
 
-  const [tab, setTab] = useState<'overview' | 'billers' | 'rules' | 'recon' | 'audit'>('overview');
+  const [tab, setTab] = useState<'overview' | 'billers' | 'rules' | 'recon' | 'agents' | 'audit'>(
+    'overview'
+  );
   const [totals, setTotals] = useState<DailyTotalsResponse | null>(null);
   const [integrity, setIntegrity] = useState<LedgerIntegrityResponse | null>(null);
   const [billers, setBillers] = useState<BillerItem[]>([]);
+  const [billerHealth, setBillerHealth] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Record<string, string>>({});
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [auditFilter, setAuditFilter] = useState('');
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
+
+  // Agent onboarding (US-37)
+  const [agentName, setAgentName] = useState('');
+  const [agentNid, setAgentNid] = useState('');
+  const [agentPhone, setAgentPhone] = useState('');
+  const [agentPassword, setAgentPassword] = useState('');
+  const [agentTerminalId, setAgentTerminalId] = useState('');
+  const [agentShopName, setAgentShopName] = useState('');
+  const [onboardedAgent, setOnboardedAgent] = useState<OnboardAgentResponse | null>(null);
 
   // Reconciliation & NetCo Batch states
   const [reconBiller, setReconBiller] = useState('ELECTROCO');
@@ -64,16 +78,18 @@ export const AdminDashboardPage: React.FC = () => {
     if (!session) return;
     setBusy(true);
     try {
-      const [tot, integ, bRes, rRes, aRes] = await Promise.all([
+      const [tot, integ, bRes, hRes, rRes, aRes] = await Promise.all([
         api.getDailyTotals(session.accessToken),
         api.checkLedgerIntegrity(session.accessToken),
         api.adminListBillers(session.accessToken),
+        api.billersHealth().catch(() => ({ app: 'unknown', billers: {} })),
         api.getBusinessRules(session.accessToken),
         api.getAuditLogs(session.accessToken, auditFilter || undefined, 80),
       ]);
       setTotals(tot);
       setIntegrity(integ);
       setBillers(bRes.billers);
+      setBillerHealth(hRes.billers || {});
       setRules(rRes.rules);
       setAuditLogs(aRes.audit_logs);
     } catch (err) {
@@ -287,6 +303,7 @@ export const AdminDashboardPage: React.FC = () => {
           { key: 'billers' as const, label: t.admin.tabBillers },
           { key: 'rules' as const, label: t.admin.tabRules },
           { key: 'recon' as const, label: t.admin.tabRecon },
+          { key: 'agents' as const, label: t.admin.tabAgents },
           { key: 'audit' as const, label: `${t.admin.tabAudit} (${auditLogs.length})` },
         ].map((tb) => (
           <button
@@ -436,8 +453,37 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 2: BILLERS & ELECTROCO v1 <-> v2 LIVE SWITCH */}
       {tab === 'billers' && (
-        <div className="grid md:grid-cols-2 gap-4">
-          {billers.map((b) => (
+        <div className="space-y-4">
+          <div className="nile-card p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-[#475467]">
+              Per-biller reachability isolation (<code className="font-mono">GET /health/billers</code>)
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const res = await api.billersHealth();
+                  setBillerHealth(res.billers || {});
+                  setBanner({ type: 'ok', msg: 'Probed all biller health endpoints.' });
+                } catch {
+                  setBanner({ type: 'err', msg: 'Failed probing biller health.' });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="nile-btn-secondary py-1.5 px-3 text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+              <span>{t.admin.refreshHealthBtn}</span>
+            </button>
+          </div>
+          <div className="grid md:grid-cols-2 gap-4">
+            {billers.map((b) => {
+              const health = billerHealth[b.code] || 'unknown';
+              const isUp = health === 'up' || health === 'batch_ready';
+              return (
             <div key={b.id} className="nile-card p-6 flex flex-col justify-between gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -451,6 +497,15 @@ export const AdminDashboardPage: React.FC = () => {
                       }`}
                     >
                       {b.is_active ? 'ACTIVE' : 'DISABLED'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-mono font-bold uppercase ${
+                        isUp
+                          ? 'bg-nile-50 text-nile-700 border border-nile-200'
+                          : 'bg-[#FEF3F2] text-[#B42318] border border-[#FECDCA]'
+                      }`}
+                    >
+                      {health}
                     </span>
                   </div>
                   <div className="font-mono text-xs text-[#667085] mt-1">
@@ -494,7 +549,9 @@ export const AdminDashboardPage: React.FC = () => {
                 </button>
               </div>
             </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -655,7 +712,171 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 5: IMMUTABLE SECURITY AUDIT LOGS */}
+      {/* TAB 5: AGENT TERMINAL ONBOARDING (US-37) */}
+      {tab === 'agents' && (
+        <div className="grid lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!session) return;
+              setBusy(true);
+              setBanner(null);
+              try {
+                const res = await api.onboardAgent(session.accessToken, {
+                  full_name: agentName.trim(),
+                  national_id: agentNid.trim(),
+                  phone_number: agentPhone.trim(),
+                  password: agentPassword,
+                  terminal_id: agentTerminalId.trim(),
+                  shop_name: agentShopName.trim(),
+                });
+                setOnboardedAgent(res);
+                setBanner({
+                  type: 'ok',
+                  msg: `Onboarded ${res.shop_name} (${res.terminal_id}) with VERIFIED KYC & EGP float wallet.`,
+                });
+                setAgentName('');
+                setAgentNid('');
+                setAgentPhone('');
+                setAgentPassword('');
+                setAgentTerminalId('');
+                setAgentShopName('');
+                await loadAll();
+              } catch (err) {
+                setBanner({
+                  type: 'err',
+                  msg: err instanceof ApiError ? `${err.code}: ${err.message}` : 'Onboarding failed.',
+                });
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="lg:col-span-7 nile-card p-6 space-y-4 border-t-4 border-t-nile-600"
+          >
+            <div className="flex items-center gap-2 text-sm font-bold text-[#0A1628]">
+              <Store className="h-4 w-4 text-nile-600" />
+              <span>{t.admin.onboardAgentTitle}</span>
+            </div>
+            <p className="text-xs text-[#556275]">{t.admin.onboardAgentSub}</p>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#344054] mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={agentName}
+                  onChange={(e) => setAgentName(e.target.value)}
+                  placeholder="El-Salam Retail Agent"
+                  className="nile-input text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#344054] mb-1">
+                  Egyptian National ID (14 digits)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={agentNid}
+                  onChange={(e) => setAgentNid(e.target.value)}
+                  placeholder="29505051234567"
+                  className="nile-input font-mono text-xs"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#344054] mb-1">
+                  Mobile Number
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={agentPhone}
+                  onChange={(e) => setAgentPhone(e.target.value)}
+                  placeholder="+201099887755"
+                  className="nile-input font-mono text-xs"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#344054] mb-1">
+                  Initial Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={agentPassword}
+                  onChange={(e) => setAgentPassword(e.target.value)}
+                  placeholder="AgentPassword#2026"
+                  className="nile-input text-xs"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#344054] mb-1">
+                  POS Terminal ID
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={agentTerminalId}
+                  onChange={(e) => setAgentTerminalId(e.target.value)}
+                  placeholder="TERM-ALEX-002"
+                  className="nile-input font-mono text-xs"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#344054] mb-1">Shop Name</label>
+                <input
+                  type="text"
+                  required
+                  value={agentShopName}
+                  onChange={(e) => setAgentShopName(e.target.value)}
+                  placeholder="El-Salam PayLink POS"
+                  className="nile-input text-xs"
+                />
+              </div>
+            </div>
+
+            <button type="submit" disabled={busy} className="nile-btn-primary text-xs">
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{t.admin.onboardAgentBtn}</span>
+            </button>
+          </form>
+
+          <div className="lg:col-span-5 nile-card p-6 bg-[#FAFBFD] space-y-3 text-xs">
+            <div className="font-bold text-[#0A1628]">Provisioned Terminal Details</div>
+            {onboardedAgent ? (
+              <div className="space-y-2 font-mono">
+                <div>
+                  <span className="text-[#667085]">Terminal:</span> {onboardedAgent.terminal_id}
+                </div>
+                <div>
+                  <span className="text-[#667085]">Shop:</span> {onboardedAgent.shop_name}
+                </div>
+                <div>
+                  <span className="text-[#667085]">KYC Tier:</span> {onboardedAgent.verification_level}
+                </div>
+                <div className="break-all">
+                  <span className="text-[#667085]">Wallet ID:</span> {onboardedAgent.wallet_id}
+                </div>
+                <div className="break-all">
+                  <span className="text-[#667085]">User ID:</span> {onboardedAgent.user_id}
+                </div>
+              </div>
+            ) : (
+              <p className="text-[#556275]">
+                Submit the form to create a new VERIFIED Retail Agent and POS Terminal (
+                <code className="font-mono">POST /api/v1/admin/agents</code>).
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: IMMUTABLE SECURITY AUDIT LOGS */}
       {tab === 'audit' && (
         <div className="space-y-4">
           <div className="nile-card p-4 flex flex-wrap items-center gap-3">
