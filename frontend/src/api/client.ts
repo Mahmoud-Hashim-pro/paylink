@@ -203,6 +203,24 @@ export interface SupportAccountItem {
   created_at: string;
 }
 
+export interface OnboardAgentPayload {
+  national_id: string;
+  full_name: string;
+  phone_number: string;
+  password: string;
+  terminal_id: string;
+  shop_name: string;
+}
+
+export interface OnboardAgentResponse {
+  user_id: string;
+  wallet_id: string;
+  role: string;
+  terminal_id: string;
+  shop_name: string;
+  verification_level: string;
+}
+
 export interface RefundRequestItem {
   id: string;
   payment_id: string;
@@ -638,4 +656,11 @@ export const api = {
       `/api/v1/admin/audit-logs?limit=${limit}${actionType ? `&action_type=${encodeURIComponent(actionType)}` : ''}`,
       { token }
     ).then((r) => r.data),
+
+  onboardAgent: (token: string, payload: OnboardAgentPayload) =>
+    request<OnboardAgentResponse>('/api/v1/admin/agents', {
+      method: 'POST',
+      token,
+      body: payload,
+    }).then((r) => r.data),
 };
