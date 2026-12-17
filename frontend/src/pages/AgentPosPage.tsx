@@ -35,15 +35,16 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { PaymentStatusBadge } from '../components/StatusBadges';
-import { exportRowsToCsv } from '../components/uiHelpers';
+import { cleanDisplayName, exportRowsToCsv } from '../components/uiHelpers';
 
 interface AgentPosPageProps {
   section?: 'assisted' | 'cash' | 'commissions';
 }
 
 export const AgentPosPage: React.FC<AgentPosPageProps> = ({ section }) => {
-  const { session } = useAuth();
-  const { t } = useI18n();
+  const { session, profile } = useAuth();
+  const { locale, t } = useI18n();
+  const welcomeName = cleanDisplayName(profile?.full_name || session?.displayName);
 
   const [tab, setTab] = useState<'assisted' | 'cash' | 'commissions'>(section ?? 'assisted');
   useEffect(() => {
@@ -214,6 +215,12 @@ export const AgentPosPage: React.FC<AgentPosPageProps> = ({ section }) => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
+          {welcomeName && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-nile-700 mb-1">
+              <Store className="h-3.5 w-3.5" />
+              <span>{locale === 'ar' ? `أهلاً بك، ${welcomeName}` : `Welcome, ${welcomeName}`}</span>
+            </div>
+          )}
           <h1 className="text-2xl font-extrabold tracking-tight text-[#0A1628]">
             {t.agent.pageTitle}
           </h1>

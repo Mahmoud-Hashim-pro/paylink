@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { RouteKey } from '../components/AppShell';
 import { PaymentStatusBadge, ProtocolBadge } from '../components/StatusBadges';
+import { cleanDisplayName, getInitials } from '../components/uiHelpers';
 
 interface LandingPageProps {
   onNavigate: (route: RouteKey, query?: Record<string, string>) => void;
@@ -93,7 +94,12 @@ function categoryIcon(category: string) {
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
   const { locale, dir, t } = useI18n();
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
+  const isAr = locale === 'ar';
+  const welcomeName = cleanDisplayName(
+    profile?.full_name || session?.displayName,
+    session?.email?.split('@')[0] || ''
+  );
   const [billers, setBillers] = useState<BillerItem[]>([]);
   const [billerHealth, setBillerHealth] = useState<Record<string, string>>({});
   const [selectedState, setSelectedState] = useState<string>('FundsHeld');
@@ -131,6 +137,58 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-12 pb-12">
+      {/* Personalized Welcome Banner for Signed-In Users */}
+      {session && welcomeName && (
+        <section
+          data-testid="home-welcome-banner"
+          className="rounded-2xl bg-gradient-to-r from-[#0C1524] via-[#102038] to-[#0B4F3A] text-white px-5 py-4 sm:px-7 sm:py-5 shadow-elevated border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-nile-600/35 border border-[#7CE5BE]/50 flex items-center justify-center text-sm font-extrabold text-[#9BF0D0] shrink-0">
+              {getInitials(welcomeName)}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
+                  {isAr ? `أهلاً بك، ${welcomeName}` : `Welcome, ${welcomeName}`}
+                </h2>
+                <span className="rounded-md bg-brass-500/25 border border-brass-500/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#F1CC67]">
+                  {session.role}
+                </span>
+              </div>
+              <p className="text-xs text-[#C7D2E2] truncate mt-0.5">
+                {profile?.email || session.email || session.phoneNumber} ·{' '}
+                {isAr ? 'تم تسجيل دخولك بنجاح ومساحة عملك جاهزة.' : 'Signed in successfully — your workspace is ready.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLaunchConsole}
+            className="nile-btn-primary py-2 px-4 text-xs whitespace-nowrap shrink-0"
+          >
+            <span>
+              {session.role === 'ADMIN'
+                ? isAr
+                  ? 'افتح لوحة الأدمن'
+                  : 'Open Admin Command'
+                : session.role === 'SUPPORT'
+                  ? isAr
+                    ? 'افتح لوحة الدعم'
+                    : 'Open Support Ops'
+                  : session.role === 'AGENT'
+                    ? isAr
+                      ? 'افتح نقطة البيع'
+                      : 'Open Agent POS'
+                    : isAr
+                      ? 'افتح لوحة التحكم'
+                      : 'Open My Dashboard'}
+            </span>
+            <ArrowIcon className="h-3.5 w-3.5" />
+          </button>
+        </section>
+      )}
+
       {/* Editorial Commercial Hero */}
       <section className="relative overflow-hidden rounded-2xl border border-[#DCE3EC] bg-white shadow-card subtle-grid-bg">
         <div className="grid lg:grid-cols-12 gap-8 p-6 sm:p-10 lg:p-12 items-center">

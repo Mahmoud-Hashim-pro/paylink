@@ -27,14 +27,16 @@ import {
   KycBadge,
   PaymentStatusBadge,
 } from '../components/StatusBadges';
+import { cleanDisplayName } from '../components/uiHelpers';
 
 interface SupportConsolePageProps {
   section?: 'forensics' | 'accounts' | 'refunds' | 'discrepancies';
 }
 
 export const SupportConsolePage: React.FC<SupportConsolePageProps> = ({ section }) => {
-  const { session } = useAuth();
-  const { t } = useI18n();
+  const { session, profile } = useAuth();
+  const { locale, t } = useI18n();
+  const welcomeName = cleanDisplayName(profile?.full_name || session?.displayName);
 
   const [tab, setTab] = useState<'forensics' | 'accounts' | 'refunds' | 'discrepancies'>(
     section ?? 'forensics'
@@ -226,6 +228,12 @@ export const SupportConsolePage: React.FC<SupportConsolePageProps> = ({ section 
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
+          {welcomeName && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-nile-700 mb-1">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>{locale === 'ar' ? `أهلاً بك، ${welcomeName}` : `Welcome, ${welcomeName}`}</span>
+            </div>
+          )}
           <h1 className="text-2xl font-extrabold tracking-tight text-[#0A1628]">
             {t.support.pageTitle}
           </h1>

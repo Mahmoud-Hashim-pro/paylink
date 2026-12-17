@@ -35,6 +35,7 @@ import { ReceiptDrawer } from '../components/ReceiptDrawer';
 import { KycBadge, PaymentStatusBadge } from '../components/StatusBadges';
 import {
   billerIcon,
+  cleanDisplayName,
   computeDailyUsedEgp,
   formatMoney,
   getSavedCards,
@@ -156,7 +157,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const fullName = profile?.full_name || session?.displayName || (isAr ? 'مرحباً بك' : 'Welcome back');
+  const fullName = cleanDisplayName(
+    profile?.full_name || session?.displayName,
+    isAr ? 'مرحباً بك' : 'PayLink Member'
+  );
 
   return (
     <div className="space-y-6">
@@ -164,8 +168,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#0A1628]">
-              {isAr ? `أهلاً، ${fullName}` : `Welcome back, ${fullName.split(' ')[0]}`}
+            <h1
+              data-testid="dashboard-welcome-heading"
+              className="text-2xl font-extrabold tracking-tight text-[#0A1628]"
+            >
+              {isAr ? `أهلاً بك، ${fullName}` : `Welcome, ${fullName}`}
             </h1>
             <KycBadge level={tier} />
           </div>
