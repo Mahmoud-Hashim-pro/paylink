@@ -1,6 +1,6 @@
 # PayLink — Utility Bill-Payment & Digital Wallet Platform
 
-PayLink is an Egyptian full-stack utility bill-payment and digital wallet platform (comparable to Fawry and Vodafone Cash) built with **Clean Architecture (4-Layer Hexagonal Modular Monolith across 8 Bounded Modules)**, **Event-Driven Evolution via Redis Streams**, **SOLID Principles**, **7 GoF Design Patterns**, exact-decimal append-only ledger accounting (`NUMERIC(14,2)`), **FastAPI (OpenAPI 3.1 — 45 endpoints)**, **React 19 + TypeScript + Tailwind multi-page portal (23 URL routes, EN LTR / AR RTL, Light/Dark mode)**, **PostgreSQL 16 + Alembic**, **Docker Compose**, and an **8-Job / 284-Test GitHub Actions CI/CD Pipeline**.
+PayLink is an Egyptian full-stack utility bill-payment and digital wallet platform (comparable to Fawry and Vodafone Cash) built with **Clean Architecture (4-Layer Hexagonal Modular Monolith across 8 Bounded Modules)**, **Event-Driven Evolution via Redis Streams**, **SOLID Principles**, **7 GoF Design Patterns**, exact-decimal append-only ledger accounting (`NUMERIC(14,2)`), **FastAPI (OpenAPI 3.1 — 45 endpoints)**, **React 19 + TypeScript + Tailwind multi-page portal (23 URL routes, EN LTR / AR RTL, Light/Dark mode)**, **PostgreSQL 16 + Alembic**, **Docker Compose**, and an **8-Job / 289-Test GitHub Actions CI/CD Pipeline**.
 
 ---
 
@@ -48,7 +48,7 @@ Once healthy (usually `<15s`), explore:
 
 ---
 
-## Running the 284-Test Quality Suite Locally
+## Running the 289-Test Quality Suite Locally
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt  # Windows: .venv\Scripts\pip install -r requirements.txt
@@ -62,7 +62,7 @@ pytest tests/api/ tests/integration/ tests/security_perf/ -v
 newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json
 ```
 
-> Latest verified metrics (**89.63%** domain coverage, **89.85%** total `src/` coverage, average cyclomatic complexity **`A (2.70)`** with **0** Grade `D/E/F` blocks, **80/83** files Grade `A` maintainability, `0` Ruff/Bandit/Vulture issues): see [`phase-2/code-quality-metrics.md`](phase-2/code-quality-metrics.md).
+> Latest verified metrics (**90.03%** domain coverage, **89.85%+** full `src/` coverage, average cyclomatic complexity **`A (2.66)`** across 453 blocks with **0** Grade `D/E/F` blocks, **81/84** files Grade `A` maintainability, `0` Ruff/Bandit issues): see [`phase-2/code-quality-metrics.md`](phase-2/code-quality-metrics.md).
 
 ---
 
@@ -88,14 +88,14 @@ curl -sf http://localhost:8000/health
 ├── docs/
 │   ├── README.md                          # Documentation hub linking to phase-1/, phase-2/, diagrams/
 │   └── adr/                               # ADR-001 (Style), ADR-002 (Redis Event Broker), ADR-003 (Ledger & Ownership)
-├── .github/workflows/ci-cd.yml            # 8-Job CI/CD pipeline (284 tests + Docker build + local CD & rollback)
+├── .github/workflows/ci-cd.yml            # 8-Job CI/CD pipeline (289 tests + Docker build + local CD & rollback)
 ├── alembic/                               # Alembic migrations (17 tables + users.email + PostgreSQL append-only triggers)
 ├── frontend/                              # React 19 + TypeScript + Tailwind + Recharts SPA (23 routes, saved-card recall, Nginx container)
 ├── mock-billers/                          # Standalone FastAPI mock billers (ElectroCo v1/v2, AquaCo SOAP, TopUpNet, SMS/Push)
 ├── postman/                               # 50-test Postman/Newman E2E collection & CI environment (PT-01..PT-50)
 ├── scripts/paylink_cli.py                 # Interactive CLI demo client
 ├── src/                                   # 8 Clean Architecture bounded modules + FastAPI composition root + Redis worker + seed.py
-├── tests/                                 # 234 pytest tests (77 Unit, 50 API, 57 Integration/SRS/Hard Cases, 50 Security/Perf)
+├── tests/                                 # 239 pytest tests (82 Unit, 50 API, 57 Integration/SRS/Hard Cases, 50 Security/Perf)
 ├── Dockerfile                             # Non-root Python 3.12-slim backend container
 ├── docker-compose.yml                     # Full 6-container stack (frontend, app, worker, db, redis, mock-billers)
 └── .env.example                           # Environment variables template (zero hardcoded secrets)

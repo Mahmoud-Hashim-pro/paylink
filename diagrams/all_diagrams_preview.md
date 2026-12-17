@@ -262,6 +262,9 @@ flowchart LR
 classDiagram
     direction TB
 
+    %% ==========================================================
+    %% 1. ACCOUNTS & WALLET DOMAIN (Immutable Ledger Accounting)
+    %% ==========================================================
     class User {
         +UUID id
         +String nationalId
@@ -320,6 +323,9 @@ classDiagram
     Wallet "1" *-- "0..*" LedgerEntry : append-only ledger
     Wallet "1" *-- "0..*" PaymentHold : tracks active holds
 
+    %% ==========================================================
+    %% 2. BILLER CATALOG & CONFIGURATION
+    %% ==========================================================
     class Biller {
         +UUID id
         +String code
@@ -342,6 +348,9 @@ classDiagram
 
     Biller "1" *-- "1..*" BillerService : offers
 
+    %% ==========================================================
+    %% 3. PAYMENT PROCESSING & PATTERN #1: STATE PATTERN
+    %% ==========================================================
     class Payment {
         +UUID id
         +String referenceNumber
@@ -424,6 +433,9 @@ classDiagram
     IPaymentState <|.. RejectedState
     IPaymentState <|.. RefundedState
 
+    %% ==========================================================
+    %% 4. APPLICATION USE CASE (Clean Architecture Coordinator)
+    %% ==========================================================
     class PayBillUseCase {
         -FraudCheckHandler fraudChain
         -IFeeStrategy feeResolver
@@ -435,6 +447,9 @@ classDiagram
     PayBillUseCase ..> Payment : orchestrates
     PayBillUseCase ..> Wallet : locks & updates via UoW
 
+    %% ==========================================================
+    %% 5. PATTERN #2 (ADAPTER) & PATTERN #3 (FACTORY) — ISP Ports
+    %% ==========================================================
     class IBillerPaymentPort {
         <<interface>>
         +payBill(request) BillerPaymentResponse
@@ -446,9 +461,21 @@ classDiagram
         +inquireBill(customerInput) BillInquiryResponse
     }
 
+    class IBillerSettlementPort {
+        <<interface>>
+        +exportDailyCsv(payments) String
+    }
+
+    class IBillerWebhookPort {
+        <<interface>>
+        +verifyAndParseCallback(rawBody, signature, timestamp, payload) CallbackEvent
+    }
+
     class BillerAdapterFactory {
         +getPaymentAdapter(billerCode, version) IBillerPaymentPort
         +getInquiryAdapter(billerCode, version) IBillerInquiryPort
+        +getWebhookAdapter(billerCode, version) IBillerWebhookPort
+        +getSettlementAdapter(billerCode, version) IBillerSettlementPort
     }
 
     class ElectroCoAdapter {
@@ -484,8 +511,13 @@ classDiagram
     IBillerInquiryPort <|.. AquaCoSoapAdapter
     IBillerPaymentPort <|.. TopUpNetAsyncAdapter
     IBillerInquiryPort <|.. TopUpNetAsyncAdapter
+    IBillerWebhookPort <|.. TopUpNetAsyncAdapter
     IBillerPaymentPort <|.. NetCoBatchCsvAdapter
+    IBillerSettlementPort <|.. NetCoBatchCsvAdapter
 
+    %% ==========================================================
+    %% 6. PATTERN #4 (STRATEGY) & PATTERN #5 (DECORATOR) — FEES
+    %% ==========================================================
     class IFeeStrategy {
         <<interface>>
         +calculate(billAmount, context) Decimal
@@ -509,8 +541,18 @@ classDiagram
         +calculate(billAmount, context) Decimal
     }
 
+    class FeeDecorator {
+        <<abstract>>
+        -IFeeStrategy wrapped
+        +calculate(billAmount, context) Decimal
+    }
+
+    class FeeCapDecorator {
+        -Decimal maxFee
+        +calculate(billAmount, context) Decimal
+    }
+
     class PromotionalZeroFeeDecorator {
-        -IFeeStrategy wrappedStrategy
         -String promoBillerCode
         -DateTime startDate
         -DateTime endDate
@@ -527,9 +569,14 @@ classDiagram
     IFeeStrategy <|.. FixedFeeStrategy
     IFeeStrategy <|.. PercentageWithMinFeeStrategy
     IFeeStrategy <|.. TieredFeeStrategy
-    IFeeStrategy <|.. PromotionalZeroFeeDecorator
-    PromotionalZeroFeeDecorator o-- IFeeStrategy : wraps
+    IFeeStrategy <|.. FeeDecorator
+    FeeDecorator o-- IFeeStrategy : wraps
+    FeeDecorator <|-- FeeCapDecorator
+    FeeDecorator <|-- PromotionalZeroFeeDecorator
 
+    %% ==========================================================
+    %% 7. PATTERN #6 (CHAIN OF RESPONSIBILITY) — FRAUD CHECKS
+    %% ==========================================================
     class FraudCheckHandler {
         <<abstract>>
         -FraudCheckHandler next
@@ -561,6 +608,9 @@ classDiagram
     FraudCheckHandler <|-- VelocityWindowRule
     FraudCheckHandler o-- "0..1" FraudCheckHandler : next
 
+    %% ==========================================================
+    %% 8. PATTERN #7 (OBSERVER + COMMAND) — NOTIFICATIONS & RETRIES
+    %% ==========================================================
     class IDomainEventBus {
         <<interface>>
         +subscribe(observer)
@@ -584,6 +634,16 @@ classDiagram
         +onEvent(event)
     }
 
+    class ICommand {
+        <<interface>>
+        +execute() TResult
+    }
+
+    class CommandInvoker {
+        -Integer executedCount
+        +dispatch(command) TResult
+    }
+
     class IRetryCommand {
         <<interface>>
         +execute() RetryOutcome
@@ -591,9 +651,9 @@ classDiagram
     }
 
     class RequeryUnknownPaymentCommand {
-        +UUID paymentId
-        +Integer attemptNumber
-        +execute() RetryOutcome
+        +String paymentReference
+        +Integer currentRetryCount
+        +execute() BillerPaymentResponse
     }
 
     class RetryNotificationCommand {
@@ -607,11 +667,16 @@ classDiagram
     IPaymentEventObserver <|.. SMSNotificationObserver
     IPaymentEventObserver <|.. PushNotificationObserver
     IPaymentEventObserver <|.. AuditTrailObserver
-    IRetryCommand <|.. RequeryUnknownPaymentCommand
+    ICommand <|.. IRetryCommand
+    ICommand <|.. RequeryUnknownPaymentCommand
     IRetryCommand <|.. RetryNotificationCommand
+    CommandInvoker ..> ICommand : dispatches
     SMSNotificationObserver ..> RetryNotificationCommand : enqueues on failure
     PushNotificationObserver ..> RetryNotificationCommand : enqueues on failure
 
+    %% ==========================================================
+    %% 9. RECONCILIATION MODULE
+    %% ==========================================================
     class ReconciliationService {
         +processSettlementFile(billerId, csvStream) ReconciliationReport
     }
