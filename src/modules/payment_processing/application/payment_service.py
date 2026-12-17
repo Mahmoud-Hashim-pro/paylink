@@ -15,7 +15,6 @@ from sqlalchemy import desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from src.core.config import get_settings
 from src.core.decimal_utils import ZERO_EGP, format_egp, quantize_egp
 from src.core.exceptions import (
     AuthorizationError,
@@ -55,10 +54,6 @@ from src.modules.biller_integration.application.factory import (
     RequeryUnknownPaymentCommand,
 )
 from src.modules.biller_integration.domain.dtos import BillerOutcome, BillerPaymentRequest
-from src.modules.biller_integration.infrastructure.adapters import (
-    NetCoBatchCsvAdapter,
-    TopUpNetAsyncAdapter,
-)
 from src.modules.fees_commissions.application.fee_service import (
     FeeCommissionService,
     load_config_map,
@@ -742,12 +737,7 @@ class PaymentProcessingService:
         correlation_id: str,
     ) -> dict[str, Any]:
         """FR-14 / Hard Case #6 / IT-14..IT-16 / IT-21: Verified async webhook ingestion."""
-        settings = get_settings()
-        adapter = TopUpNetAsyncAdapter(
-            base_url=f"{settings.mock_billers_url}/topupnet",
-            webhook_secret=settings.topupnet_webhook_secret,
-            replay_window_sec=settings.webhook_replay_window_sec,
-        )
+        adapter = self._factory.get_webhook_adapter(biller_code="TOPUPNET")
         cb = adapter.verify_and_parse_callback(
             raw_body=raw_body,
             signature=signature,
@@ -1322,7 +1312,7 @@ class PaymentProcessingService:
                 )
             )
         )
-        adapter = NetCoBatchCsvAdapter()
+        adapter = self._factory.get_settlement_adapter(biller_code="NETCO")
         csv_content = adapter.export_daily_csv(
             [
                 {

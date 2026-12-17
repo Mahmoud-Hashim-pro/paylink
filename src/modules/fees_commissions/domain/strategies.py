@@ -68,7 +68,37 @@ class TieredFeeStrategy(IFeeStrategy):
         return self._low_fee if amount <= self._threshold else self._high_fee
 
 
-class PromotionalZeroFeeDecorator(IFeeStrategy):
+class FeeDecorator(IFeeStrategy, ABC):
+    """Abstract GoF Decorator wrapping an IFeeStrategy for composable fee rules."""
+
+    def __init__(self, wrapped: IFeeStrategy) -> None:
+        self._wrapped = wrapped
+
+    @property
+    def wrapped(self) -> IFeeStrategy:
+        return self._wrapped
+
+    def calculate(self, bill_amount: Decimal, context: FeeContext) -> Decimal:
+        return self._wrapped.calculate(bill_amount, context)
+
+
+class FeeCapDecorator(FeeDecorator):
+    """Decorator Pattern: caps any wrapped strategy's computed fee at a maximum EGP ceiling."""
+
+    def __init__(self, *, wrapped: IFeeStrategy, max_fee: Decimal) -> None:
+        if isinstance(max_fee, float):
+            raise TypeError("max_fee must be Decimal, never float.")
+        super().__init__(wrapped)
+        self._max_fee = quantize_egp(max_fee)
+        if self._max_fee < ZERO_EGP:
+            raise ValueError("max_fee cannot be negative.")
+
+    def calculate(self, bill_amount: Decimal, context: FeeContext) -> Decimal:
+        base_fee = self._wrapped.calculate(bill_amount, context)
+        return min(base_fee, self._max_fee)
+
+
+class PromotionalZeroFeeDecorator(FeeDecorator):
     """Decorator Pattern: waives fee to 0.00 EGP for one configured biller inside [valid_from, valid_until]."""
 
     def __init__(
@@ -79,7 +109,7 @@ class PromotionalZeroFeeDecorator(IFeeStrategy):
         valid_from: datetime,
         valid_until: datetime,
     ) -> None:
-        self._wrapped = wrapped
+        super().__init__(wrapped)
         self._promo_biller_code = promo_biller_code.upper().strip()
         self._valid_from = _ensure_utc(valid_from)
         self._valid_until = _ensure_utc(valid_until)

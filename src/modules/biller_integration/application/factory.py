@@ -8,7 +8,12 @@ from decimal import Decimal
 import httpx
 
 from src.core.config import Settings, get_settings
-from src.core.exceptions import BillerInquiryNotSupportedError, BillerNotFoundError
+from src.core.exceptions import (
+    BillerInquiryNotSupportedError,
+    BillerNotFoundError,
+    ValidationDomainError,
+)
+from src.core.patterns import ICommand
 from src.modules.biller_integration.domain.dtos import BillerOutcome, BillerPaymentResponse
 from src.modules.biller_integration.infrastructure.adapters import (
     AquaCoSoapAdapter,
@@ -20,6 +25,8 @@ from src.modules.biller_integration.infrastructure.electroco_v2_adapter import E
 from src.modules.biller_integration.ports.biller_ports import (
     IBillerInquiryPort,
     IBillerPaymentPort,
+    IBillerSettlementPort,
+    IBillerWebhookPort,
 )
 
 AdapterBuilder = Callable[[str, Decimal, Settings, httpx.Client | None], IBillerPaymentPort]
@@ -110,8 +117,50 @@ class BillerAdapterFactory:
             raise BillerInquiryNotSupportedError(biller_code)
         return adapter
 
+    def get_webhook_adapter(
+        self,
+        *,
+        biller_code: str,
+        api_version: str = "v1",
+        endpoint_url: str = "",
+        timeout_sec: Decimal | None = None,
+    ) -> IBillerWebhookPort:
+        adapter = self.get_payment_adapter(
+            biller_code=biller_code,
+            api_version=api_version,
+            endpoint_url=endpoint_url,
+            timeout_sec=timeout_sec,
+        )
+        if not isinstance(adapter, IBillerWebhookPort):
+            raise ValidationDomainError(
+                "BILLER_WEBHOOK_NOT_SUPPORTED",
+                f"Biller '{biller_code}' does not implement IBillerWebhookPort.",
+            )
+        return adapter
 
-class RequeryUnknownPaymentCommand:
+    def get_settlement_adapter(
+        self,
+        *,
+        biller_code: str,
+        api_version: str = "v1",
+        endpoint_url: str = "",
+        timeout_sec: Decimal | None = None,
+    ) -> IBillerSettlementPort:
+        adapter = self.get_payment_adapter(
+            biller_code=biller_code,
+            api_version=api_version,
+            endpoint_url=endpoint_url,
+            timeout_sec=timeout_sec,
+        )
+        if not isinstance(adapter, IBillerSettlementPort):
+            raise ValidationDomainError(
+                "BILLER_SETTLEMENT_NOT_SUPPORTED",
+                f"Biller '{biller_code}' does not implement IBillerSettlementPort.",
+            )
+        return adapter
+
+
+class RequeryUnknownPaymentCommand(ICommand[BillerPaymentResponse]):
     """Command Pattern: re-queries biller up to 3 times (+1m, +5m, +15m) for Unknown payments."""
 
     RETRY_SCHEDULE_MINUTES = (1, 5, 15)
@@ -135,7 +184,7 @@ class RequeryUnknownPaymentCommand:
             return None
         return self.RETRY_SCHEDULE_MINUTES[self.current_retry_count]
 
-    def execute_once(self) -> BillerPaymentResponse:
+    def execute(self) -> BillerPaymentResponse:
         if not self.can_retry():
             return BillerPaymentResponse(
                 outcome=BillerOutcome.TIMEOUT_UNKNOWN,
@@ -143,3 +192,6 @@ class RequeryUnknownPaymentCommand:
             )
         self.current_retry_count += 1
         return self._adapter.query_status(self.payment_reference)
+
+    def execute_once(self) -> BillerPaymentResponse:
+        return self.execute()

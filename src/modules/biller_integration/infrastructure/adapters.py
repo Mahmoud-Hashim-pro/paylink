@@ -26,6 +26,7 @@ from src.modules.biller_integration.ports.biller_ports import (
     IBillerInquiryPort,
     IBillerPaymentPort,
     IBillerSettlementPort,
+    IBillerWebhookPort,
 )
 
 
@@ -355,7 +356,7 @@ class AquaCoSoapAdapter(IBillerPaymentPort, IBillerInquiryPort):
                 client.close()
 
 
-class TopUpNetAsyncAdapter(IBillerPaymentPort, IBillerInquiryPort):
+class TopUpNetAsyncAdapter(IBillerPaymentPort, IBillerInquiryPort, IBillerWebhookPort):
     """Asynchronous REST/JSON adapter for TopUpNet mobile top-ups + signed HMAC webhook parser."""
 
     def __init__(

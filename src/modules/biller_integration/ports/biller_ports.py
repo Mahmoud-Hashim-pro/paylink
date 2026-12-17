@@ -8,6 +8,7 @@ from src.modules.biller_integration.domain.dtos import (
     BillerPaymentRequest,
     BillerPaymentResponse,
     BillInquiryResponse,
+    CallbackEvent,
 )
 
 
@@ -39,3 +40,19 @@ class IBillerSettlementPort(ABC):
     @abstractmethod
     def export_daily_csv(self, payments: list[dict[str, str]]) -> str:
         """Generate sanitized CSV batch file for daily settlement upload."""
+
+
+class IBillerWebhookPort(ABC):
+    """Segregated port for async billers verifying signed webhook callbacks (DIP/ISP)."""
+
+    @abstractmethod
+    def verify_and_parse_callback(
+        self,
+        *,
+        raw_body: bytes,
+        signature: str | None,
+        timestamp_header: str | None,
+        payload: dict[str, str],
+        now_epoch: float | None = None,
+    ) -> CallbackEvent:
+        """Verify HMAC signature and anti-replay timestamp before accepting webhook."""

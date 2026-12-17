@@ -11,6 +11,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from src.core.decimal_utils import format_egp
+from src.core.patterns import ICommand
 
 
 class NotificationChannel(StrEnum):
@@ -83,7 +84,7 @@ class RetryOutcome:
     last_error: str | None = None
 
 
-class IRetryCommand(ABC):
+class IRetryCommand(ICommand[RetryOutcome], ABC):
     @abstractmethod
     def execute(self) -> RetryOutcome:
         """Run initial attempt + up to max_retries retry attempts."""
