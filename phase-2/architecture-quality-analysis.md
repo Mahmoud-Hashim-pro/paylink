@@ -1,6 +1,6 @@
 # PayLink Architecture Quality Analysis (Performance, Availability & Modifiability)
 
-**Architecture:** Clean Architecture 4-Layer Hexagonal Modular Monolith (8 Modules) + Event-Driven Redis Streams Workers (`app`, `worker`, `db`, `redis`, `mock-billers`).
+**Architecture:** Clean Architecture 4-Layer Hexagonal Modular Monolith (8 Modules) + Event-Driven Redis Streams Workers (`frontend`, `app`, `worker`, `db`, `redis`, `mock-billers`).
 
 ---
 
@@ -22,7 +22,7 @@
 | **Live Biller Timeout (>10s, HC #2)** | Strict `live_biller_timeout_sec` (`10.0s`) aborts hung socket, transitions `SentToBiller -> Unknown`, keeps funds **safely held** (never auto-refunds), returns HTTP `202 Accepted`, and resolves via 3 retries (`+1m/+5m/+15m`) or nightly reconciliation CSV. | `IT-03`, `IT-04`, `IT-05`, `IT-06`, `IT-18`, `IT-19`, `PT-27`, `ST-42`. |
 | **Single Biller Outage (NFR-3)** | Per-biller adapters and non-blocking external calls ensure a 100% outage on AquaCo or a 12s hang on ElectroCo causes **0% degradation** on healthy billers. `/health/billers` reports per-biller health independently. | `IT-25`, `IT-26`, `AT-48`. |
 | **SMS / Push Gateway Outage (HC #5)** | Domain events publish **after** TX 2 commits via `IDomainEventBus` (`RedisStreamEventBus` + `InMemoryEventBus` isolation). `RetryNotificationCommand` retries 3 times then marks `UNDELIVERED` without touching payment settlement or independent channels. | `IT-11`, `IT-12`, `IT-13`, `UT-50`. |
-| **Bad Production Release** | GitHub Actions Job 8 tags `paylink-app:latest -> paylink-app:prev` before deploying, probes `GET /health` for `"database":"connected"`, and automatically rolls back to `paylink-app:prev` in `<60s` on failure. | Verified green on `main` (Run `47802360755`), `ST-49`. |
+| **Bad Production Release** | GitHub Actions Job 8 tags `paylink-app:latest -> paylink-app:prev` before deploying, probes `GET /health` for `"database":"connected"`, and automatically rolls back to `paylink-app:prev` in `<60s` on failure. | Verified **8/8 GREEN** on `main` (latest Run `50129270987`, `289` tests), `ST-49`. |
 
 ---
 
