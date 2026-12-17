@@ -9,7 +9,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-
 from src.core.exceptions import ValidationDomainError
 from src.core.patterns import CommandInvoker, ICommand
 from src.modules.biller_integration.application.factory import (
