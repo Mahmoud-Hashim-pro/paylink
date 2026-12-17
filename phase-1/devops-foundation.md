@@ -74,5 +74,5 @@ Triggered on every `push` to `main`/`develop`, every version/phase tag (`phase-*
 1. **Protected `main` Branch**: Direct commits and force-pushes to `main` are blocked; all work flows through feature branches (`feat/*`, `docs/*`, `fix/*`) and pull requests.
 2. **Mandatory CI Checks**: All required CI pipeline stages in `.github/workflows/ci-cd.yml` must pass before merge.
 3. **Mandatory Peer Review**: At least one teammate must review and approve every pull request.
-4. **AI Contribution Disclosure (Section 5)**: Any commit where AI generated more than 50% of the change must name the AI tool in the commit message and be logged with an honest verdict in `docs/prompt-log.md`.
+4. **AI Contribution Disclosure (Section 5)**: Any commit where AI generated more than 50% of the change must name the AI tool in the commit message and be logged with an honest verdict in `phase-2/prompt-log.md`.
 5. **Phase Submission Tagging**: All Phase 1 deliverables are frozen and tagged as `phase-1` (`git tag -a phase-1`).

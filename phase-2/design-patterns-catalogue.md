@@ -14,7 +14,7 @@ Per Section 4 (Phase 2, Deliverable #3) of the *PayLink Student Brief*, this cat
 | **4** | **Strategy Pattern** | Behavioral | `src/modules/fees_commissions/domain/strategies.py` | `UT-15..UT-22`, `AT-42`, `PT-21..PT-24` |
 | **5** | **Decorator Pattern** | Structural | `src/modules/fees_commissions/domain/strategies.py` (`FeeDecorator`, `FeeCapDecorator`, `PromotionalZeroFeeDecorator`) | `UT-23..UT-26`, `IT-30`, `IT-39`, `PT-42`, `test_pattern_enhancements.py` |
 | **6** | **Chain of Responsibility** | Behavioral | `src/modules/fraud_checks/domain/rules.py` | `UT-30..UT-39` (`98.89%`), `IT-32..IT-37`, `ST-31..32` |
-| **7** | **Observer & Command Patterns** | Behavioral | `src/core/patterns.py` (`ICommand`, `CommandInvoker`), `src/modules/notifications/domain/observer_command.py`, `application/observers.py`, `biller_integration/application/factory.py` (`RequeryUnknownPaymentCommand`) | `UT-50` (`93.62%`), `IT-04..IT-06`, `IT-11..IT-13`, `test_pattern_enhancements.py` |
+| **7** | **Observer & Command Patterns** | Behavioral | `src/core/patterns.py` (`ICommand`, `CommandInvoker`), `src/modules/notifications/domain/observer_command.py`, `application/observers.py`, `biller_integration/application/factory.py` (`RequeryUnknownPaymentCommand`) | `UT-50` (`94.74%`), `IT-04..IT-06`, `IT-11..IT-13`, `test_pattern_enhancements.py` |
 
 ---
 
