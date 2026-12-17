@@ -7,11 +7,11 @@ import uuid
 from decimal import Decimal
 from functools import lru_cache
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.core.config import get_settings
-from src.core.security import hash_password
+from src.core.security import hash_password, verify_password
 from src.infrastructure.models import (
     AgentModel,
     BillerModel,
@@ -44,7 +44,7 @@ def seed_initial_data(db: Session) -> None:
     owner_admin_email = (
         os.getenv("SEED_OWNER_ADMIN_EMAIL", "modihashim2006@gmail.com").strip().lower()
     )
-    owner_admin_pw = os.getenv("SEED_OWNER_ADMIN_PASSWORD", "12345678")
+    team_admin_pw = os.getenv("SEED_OWNER_ADMIN_PASSWORD", default_admin_pw)
 
     _ensure_user_with_wallet(
         db,
@@ -58,16 +58,22 @@ def seed_initial_data(db: Session) -> None:
         role="ADMIN",
         verification_level="VERIFIED",
     )
-    _ensure_user_with_wallet(
-        db,
-        national_id="30601010000009",
-        full_name="Mahmoud Hashim (Admin)",
-        email=owner_admin_email,
-        phone_number="+201000000009",
-        password=owner_admin_pw,
-        role="ADMIN",
-        verification_level="VERIFIED",
-    )
+    for nid, name, email, phone in (
+        ("30601010000009", "Mahmoud Hashim (Admin)", owner_admin_email, "+201000000009"),
+        ("30001010000010", "Mohamed Tamer (Admin)", "medotemo2000@gmail.com", "+201000000010"),
+        ("30001010000011", "John Sameh (Admin)", "johnsameh1448@gmail.com", "+201000000011"),
+    ):
+        _ensure_user_with_wallet(
+            db,
+            national_id=nid,
+            full_name=name,
+            email=email,
+            phone_number=phone,
+            password=team_admin_pw,
+            role="ADMIN",
+            verification_level="VERIFIED",
+            sync_credentials=True,
+        )
     _ensure_user_with_wallet(
         db,
         national_id="29001010000002",
@@ -320,6 +326,37 @@ def seed_initial_data(db: Session) -> None:
     db.commit()
 
 
+def _sync_existing_seeded_user(
+    db: Session,
+    user: UserModel,
+    *,
+    clean_email: str | None,
+    password: str,
+    role: str,
+    verification_level: str,
+    sync_credentials: bool,
+) -> None:
+    changed = False
+    if clean_email and not user.email:
+        user.email = clean_email
+        changed = True
+    if sync_credentials:
+        if (
+            user.role != role
+            or user.verification_level != verification_level
+            or user.status != "ACTIVE"
+        ):
+            user.role = role
+            user.verification_level = verification_level
+            user.status = "ACTIVE"
+            changed = True
+        if not verify_password(password, user.password_hash):
+            user.password_hash = _cached_seed_hash(password)
+            changed = True
+    if changed:
+        db.flush()
+
+
 def _ensure_user_with_wallet(
     db: Session,
     *,
@@ -332,11 +369,12 @@ def _ensure_user_with_wallet(
     email: str | None = None,
     user_id: uuid.UUID | None = None,
     wallet_id: uuid.UUID | None = None,
+    sync_credentials: bool = False,
 ) -> UserModel:
     clean_email = email.strip().lower() if email else None
     user = db.scalar(select(UserModel).where(UserModel.phone_number == phone_number))
     if user is None and clean_email:
-        user = db.scalar(select(UserModel).where(UserModel.email == clean_email))
+        user = db.scalar(select(UserModel).where(func.lower(UserModel.email) == clean_email))
     if user is None:
         user = UserModel(
             id=user_id or uuid.uuid4(),
@@ -351,9 +389,16 @@ def _ensure_user_with_wallet(
         )
         db.add(user)
         db.flush()
-    elif clean_email and not user.email:
-        user.email = clean_email
-        db.flush()
+    else:
+        _sync_existing_seeded_user(
+            db,
+            user,
+            clean_email=clean_email,
+            password=password,
+            role=role,
+            verification_level=verification_level,
+            sync_credentials=sync_credentials,
+        )
 
     wallet = db.scalar(select(WalletModel).where(WalletModel.user_id == user.id))
     if wallet is None:

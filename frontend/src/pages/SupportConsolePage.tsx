@@ -82,10 +82,10 @@ export const SupportConsolePage: React.FC<SupportConsolePageProps> = ({ section 
     loadAll();
   }, [loadAll]);
 
-  const inspectPayment = async (ref: string) => {
+  const inspectPayment = async (ref: string, preserveBanner = false) => {
     if (!session || !ref.trim()) return;
     setBusy(true);
-    setBanner(null);
+    if (!preserveBanner) setBanner(null);
     try {
       const data = await api.supportPaymentForensics(session.accessToken, ref.trim());
       setForensics(data);
@@ -106,9 +106,9 @@ export const SupportConsolePage: React.FC<SupportConsolePageProps> = ({ section 
     setBanner(null);
     try {
       await api.requeryPayment(session.accessToken, ref);
-      setBanner({ type: 'ok', msg: `Re-queried biller for ${ref}.` });
-      await inspectPayment(ref);
+      await inspectPayment(ref, true);
       await loadAll();
+      setBanner({ type: 'ok', msg: `Re-queried biller for ${ref}.` });
     } catch (err) {
       setBanner({
         type: 'err',

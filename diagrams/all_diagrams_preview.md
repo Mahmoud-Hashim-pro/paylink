@@ -1,12 +1,12 @@
 # PayLink — Phase 1 Complete Diagrams Pack (Visual Review — No Code)
 
 > [!NOTE]
-> **Diagrams & Documentation Only (Zero Implementation Code):** All **8 diagrams** below are saved as standalone Mermaid (`.mmd`) source files inside `Phase 1/design/`, paired with `requirements.md` (40 User Stories, 10 NFRs, 28 REST Endpoints), `devops-foundation.md`, `design/README.md`, `prompt-log.md` (10 entries), and the generated PDF report.
+> **All 8 Consolidated Diagrams:** Saved as standalone Mermaid (`.mmd`) source files inside [`diagrams/`](./), paired with [`phase-1/`](../phase-1/) (SRS, DevOps foundation, Phase 1 PDFs), [`phase-2/`](../phase-2/) (Final Report, quality metrics, patterns, demo script, prompt log), and [`docs/adr/`](../docs/adr/) (3 ADRs).
 
 ---
 
 ## Diagram 1: Clean Architecture, End-to-End Security, Monitoring & SEO Blueprint
-*Source file: `design/architecture_clean_monitoring.mmd`*
+*Source file: `diagrams/architecture_clean_monitoring.mmd`*
 
 ```mermaid
 flowchart TB
@@ -130,7 +130,7 @@ flowchart TB
 ---
 
 ## Diagram 2: Use-Case Diagram (All 8 Modules & FR-1 to FR-28)
-*Source file: `design/use_case_diagram.mmd`*
+*Source file: `diagrams/use_case_diagram.mmd`*
 
 ```mermaid
 flowchart LR
@@ -256,7 +256,7 @@ flowchart LR
 ---
 
 ## Diagram 3: Domain & Design Patterns Class Diagram (SOLID + 7 GoF Patterns)
-*Source file: `design/class_diagram.mmd`*
+*Source file: `diagrams/class_diagram.mmd`*
 
 ```mermaid
 classDiagram
@@ -631,7 +631,7 @@ classDiagram
 ---
 
 ## Diagram 4: Sequence Diagram — "Pay a Bill" (Section 2.2)
-*Source file: `design/sequence_pay_bill.mmd`*
+*Source file: `diagrams/sequence_pay_bill.mmd`*
 
 ```mermaid
 sequenceDiagram
@@ -726,7 +726,7 @@ sequenceDiagram
 ---
 
 ## Diagram 5: Sequence Diagram — "Refund a Failed Payment"
-*Source file: `design/sequence_refund_failed_payment.mmd`*
+*Source file: `diagrams/sequence_refund_failed_payment.mmd`*
 
 ```mermaid
 sequenceDiagram
@@ -804,7 +804,7 @@ sequenceDiagram
 ---
 
 ## Diagram 6: Payment Lifecycle State Diagram (Section 2.5)
-*Source file: `design/state_diagram_payment_lifecycle.mmd`*
+*Source file: `diagrams/state_diagram_payment_lifecycle.mmd`*
 
 ```mermaid
 stateDiagram-v2
@@ -874,7 +874,7 @@ stateDiagram-v2
 ---
 
 ## Diagram 7: Database Entity-Relationship Diagram (17 Normalized Tables)
-*Source file: `design/er_diagram.mmd`*
+*Source file: `diagrams/er_diagram.mmd`*
 
 ```mermaid
 erDiagram
@@ -901,11 +901,13 @@ erDiagram
         uuid id PK
         varchar national_id UK "14-digit Egyptian National ID"
         varchar full_name
+        varchar email UK "Nullable unique login email (migration 0002)"
         varchar phone_number UK "E.164 +20 format"
         varchar password_hash "Argon2id hash"
         varchar role "CUSTOMER, AGENT, SUPPORT, ADMIN"
         varchar status "ACTIVE, BLOCKED"
         varchar verification_level "BASIC, VERIFIED"
+        varchar locale "en-US or ar-EG notification language"
         timestamptz blocked_until "Set for 10m on velocity violation"
         timestamptz created_at
         timestamptz updated_at
@@ -1109,7 +1111,7 @@ erDiagram
 ---
 
 ## Diagram 8: Deployment, Docker Compose & GitHub Actions CI/CD Pipeline
-*Source file: `design/deployment_cicd_pipeline.mmd`*
+*Source file: `diagrams/deployment_cicd_pipeline.mmd`*
 
 ```mermaid
 flowchart TB

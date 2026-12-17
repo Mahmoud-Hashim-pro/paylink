@@ -22,11 +22,13 @@ erDiagram
         uuid id PK
         varchar national_id UK "14-digit Egyptian National ID"
         varchar full_name
+        varchar email UK "Nullable unique login email (migration 0002)"
         varchar phone_number UK "E.164 +20 format"
         varchar password_hash "Argon2id hash"
         varchar role "CUSTOMER, AGENT, SUPPORT, ADMIN"
         varchar status "ACTIVE, BLOCKED"
         varchar verification_level "BASIC, VERIFIED"
+        varchar locale "en-US or ar-EG notification language"
         timestamptz blocked_until "Set for 10m on velocity violation"
         timestamptz created_at
         timestamptz updated_at
