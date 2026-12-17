@@ -12,9 +12,9 @@ Per Section 4 (Phase 2, Deliverable #3) of the *PayLink Student Brief*, this cat
 | **2** | **Adapter Pattern** | Structural | `src/modules/biller_integration/infrastructure/adapters.py`, `electroco_v2_adapter.py`, `ports/biller_ports.py` | `UT-45..UT-49`, `IT-07`, `IT-24`, `ST-21`, `ST-22` |
 | **3** | **Factory Pattern** | Creational | `src/modules/biller_integration/application/factory.py` | `UT-45`, `IT-23` (GasCo), `IT-24` (ElectroCo v2) |
 | **4** | **Strategy Pattern** | Behavioral | `src/modules/fees_commissions/domain/strategies.py` | `UT-15..UT-22`, `AT-42`, `PT-21..PT-24` |
-| **5** | **Decorator Pattern** | Structural | `src/modules/fees_commissions/domain/strategies.py` (`PromotionalZeroFeeDecorator`) | `UT-23..UT-26`, `IT-30`, `IT-39`, `PT-42` |
+| **5** | **Decorator Pattern** | Structural | `src/modules/fees_commissions/domain/strategies.py` (`FeeDecorator`, `FeeCapDecorator`, `PromotionalZeroFeeDecorator`) | `UT-23..UT-26`, `IT-30`, `IT-39`, `PT-42`, `test_pattern_enhancements.py` |
 | **6** | **Chain of Responsibility** | Behavioral | `src/modules/fraud_checks/domain/rules.py` | `UT-30..UT-39` (`98.89%`), `IT-32..IT-37`, `ST-31..32` |
-| **7** | **Observer & Command Patterns** | Behavioral | `src/modules/notifications/domain/observer_command.py`, `application/observers.py`, `biller_integration/application/factory.py` (`RequeryUnknownPaymentCommand`) | `UT-50` (`93.62%`), `IT-04..IT-06`, `IT-11..IT-13` |
+| **7** | **Observer & Command Patterns** | Behavioral | `src/core/patterns.py` (`ICommand`, `CommandInvoker`), `src/modules/notifications/domain/observer_command.py`, `application/observers.py`, `biller_integration/application/factory.py` (`RequeryUnknownPaymentCommand`) | `UT-50` (`93.62%`), `IT-04..IT-06`, `IT-11..IT-13`, `test_pattern_enhancements.py` |
 
 ---
 
@@ -41,7 +41,7 @@ Per Section 4 (Phase 2, Deliverable #3) of the *PayLink Student Brief*, this cat
   ```
 - **AI Refactoring Prompt & Answer:** Requested ISP-segregated ports, protocol adapters, and a factory. Initial AI draft forced `NetCoBatchCsvAdapter` to implement `inquire_bill()` throwing `NotImplementedError`, parsed AquaCo SOAP XML using Python's unsafe `xml.etree.ElementTree`, and left CSV cells unescaped.
 - **Critique of AI Answer (Fixed):** Violated ISP (forcing batch-only NetCo to depend on live inquiry), exposed an **XML XXE vulnerability**, and allowed **CSV formula injection** (`=CMD|...`). We segregated `IBillerInquiryPort` from `IBillerPaymentPort`, replaced stdlib XML with `defusedxml.ElementTree` (verified by `ST-21`), added `sanitize_csv_cell()` (`ST-22`), and added `BillerAdapterFactory.register_adapter()` + `ElectroCoV2Adapter` (`PR #5`: 0 lines changed in all other 7 modules).
-- **Final Code:** `src/modules/biller_integration/ports/biller_ports.py`, `infrastructure/adapters.py`, `infrastructure/electroco_v2_adapter.py`, `application/factory.py`.
+- **Final Code:** `src/modules/biller_integration/ports/biller_ports.py` (`IBillerPaymentPort`, `IBillerInquiryPort`, `IBillerSettlementPort`, `IBillerWebhookPort`), `infrastructure/adapters.py`, `infrastructure/electroco_v2_adapter.py`, `application/factory.py`. Application services resolve all adapters strictly through these segregated ports via `BillerAdapterFactory` with zero direct `infrastructure` imports.
 
 ### Pattern 4 & 5: Strategy + Decorator Patterns (Exact-Decimal Dynamic Fees & Zero-Fee Promotions)
 - **Problem:** Each utility category uses a distinct fee algorithm (Fixed 2.50 EGP, Mobile 1.5% min 1.00 EGP, Internet tiered 2/4 EGP), and marketing admins activate time-bounded 0.00 EGP promotions for one biller at runtime without redeploying.
@@ -50,7 +50,7 @@ Per Section 4 (Phase 2, Deliverable #3) of the *PayLink Student Brief*, this cat
   fee = max(1.0, amount * 0.015) if cat == "MOBILE" else (2.0 if amount < 200 else 4.0)  # Float bug + <200 boundary bug!
   ```
 - **AI Refactoring Prompt & Answer:** Prompted for Strategy + Decorator fee classes. Initial AI draft used `float` multiplication (`amount * 0.015`) and coded `amount < 200` (charging 4 EGP on exactly 200.00 EGP).
-- **Critique of AI Answer (Fixed):** Binary `float` violates Section 2.6 rounding precision, and `"2 EGP up to 200 EGP"` is inclusive (`<= Decimal("200.00")`). We enforced strict `Decimal` + `ROUND_HALF_UP` via `quantize_egp()`, fixed `amount <= self._threshold`, and composed `PromotionalZeroFeeDecorator` dynamically via `build_fee_strategy()` reading `system_configurations`.
+- **Critique of AI Answer (Fixed):** Binary `float` violates Section 2.6 rounding precision, and `"2 EGP up to 200 EGP"` is inclusive (`<= Decimal("200.00")`). We enforced strict `Decimal` + `ROUND_HALF_UP` via `quantize_egp()`, fixed `amount <= self._threshold`, introduced an abstract `FeeDecorator(IFeeStrategy)` base class, and composed `FeeCapDecorator` and `PromotionalZeroFeeDecorator` dynamically via `build_fee_strategy()` reading `system_configurations`.
 - **Final Code:** `src/modules/fees_commissions/domain/strategies.py`.
 
 ### Pattern 6: Chain of Responsibility (Fraud & Transaction Limit Risk Pipeline)
@@ -65,4 +65,4 @@ Per Section 4 (Phase 2, Deliverable #3) of the *PayLink Student Brief*, this cat
 - **Code Before:** Calling `httpx.post(sms_url)` directly inside the payment DB transaction—a 503 SMS outage rolled back the customer's payment!
 - **AI Refactoring Prompt & Answer:** Introduced `IDomainEventBus` (`InMemoryEventBus` + `RedisStreamEventBus`), `SMSNotificationObserver`, `PushNotificationObserver`, `RetryNotificationCommand`, and `RequeryUnknownPaymentCommand`. Initial AI draft published events *inside* the DB transaction and caught exceptions globally across all observers (so SMS failing skipped Push!).
 - **Critique of AI Answer (Fixed):** Moved `event_bus.publish()` strictly **after** `db.commit()` and isolated each observer's `try/except` independently (`IT-11`, `IT-12`, `IT-13` prove SMS 503 retries 3 times -> `UNDELIVERED` while payment stays `Completed` and Push still succeeds!).
-- **Final Code:** `src/modules/notifications/domain/observer_command.py`, `application/observers.py`, `src/infrastructure/event_bus.py`, `src/infrastructure/worker.py`.
+- **Final Code:** `src/core/patterns.py` (`ICommand`, `CommandInvoker`), `src/modules/notifications/domain/observer_command.py`, `application/observers.py`, `src/infrastructure/event_bus.py`, `src/infrastructure/worker.py`. Both `RetryNotificationCommand` and `RequeryUnknownPaymentCommand` implement `ICommand.execute()` and can be dispatched uniformly via `CommandInvoker`.
