@@ -153,9 +153,13 @@ export const NotificationsPage: React.FC = () => {
         <div className="nile-card p-12 text-center space-y-2 text-xs text-[#667085]">
           <Bell className="h-7 w-7 mx-auto opacity-40" />
           <p>
-            {isAr
-              ? 'لا توجد إشعارات مسجلة بعد. ادفع فاتورة ليصلك إشعار SMS و Push تلقائياً.'
-              : 'No notifications recorded yet. Complete or attempt a payment to generate SMS & Push receipts.'}
+            {channel === 'EMAIL'
+              ? isAr
+                ? 'فلتر البريد الإلكتروني جاهز كـ extension point (لم يُفعَّل EmailNotificationObserver بعد). يتم إرسال إشعارات SMS و Push فعلياً حالياً.'
+                : 'No email notifications logged yet — the EMAIL filter is ready as an Observer extension point; SMS & Push are currently dispatched live.'
+              : isAr
+                ? 'لا توجد إشعارات مسجلة بعد. ادفع فاتورة ليصلك إشعار SMS و Push تلقائياً.'
+                : 'No notifications recorded yet. Complete or attempt a payment to generate SMS & Push receipts.'}
           </p>
         </div>
       ) : (

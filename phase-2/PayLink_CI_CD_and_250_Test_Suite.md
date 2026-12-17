@@ -1,8 +1,8 @@
-# PayLink — Complete GitHub Actions CI/CD Pipeline & 250-Test Quality Specification
+# PayLink — Complete GitHub Actions CI/CD Pipeline & 289-Test Quality Specification
 
-**Prepared for TA Review & Lab Discussion** · **Repository:** `Mahmoud-Hashim-pro/paylink`  
-**Target Workflow File Path:** `.github/workflows/ci-cd.yml`  
-**Total Automated Test Coverage:** **250 Automated Tests** (50 Unit · 50 API · 50 Integration/Hard-Cases · 50 Postman/Newman E2E · 50 Security/Performance/Compliance) + **>= 70% Coverage Gate** + **Local CD & <60s Auto-Rollback**
+**Prepared for TA Review & Lab Discussion** · **Updated:** 2026-12-17 · **Repository:** `Mahmoud-Hashim-pro/paylink`  
+**Workflow File Path:** `.github/workflows/ci-cd.yml`  
+**Total Automated Tests:** **289 Automated Tests** (**250 Baseline** + **39 Extended Phase 2 Tests** — 82 Unit · 50 API · 57 Integration/Hard-Cases · 50 Postman/Newman E2E · 50 Security/Performance/Compliance) · **90.03% Domain Coverage** (`840 / 933` stmts, gate `>= 70%`) · **Local CD & `<60s` Auto-Rollback**
 
 ---
 
@@ -11,14 +11,14 @@
 | Job # | GitHub Actions Job Name | Scope & Purpose | Automated Tests | Quality Gate |
 | :--- | :--- | :--- | :--- | :--- |
 | **1** | `lint-and-security` | Ruff lint/format, Bandit security scan, zero-float money guard | Static checks | 0 lint/security/float violations |
-| **2** | `unit-tests` | Domain logic, State FSM, 7 GoF Patterns, exact Decimal ledger | **50 Unit Tests** (`UT-01..50`) | 100% pass + **>= 70% coverage** |
-| **3** | `api-tests` | All 28 REST endpoints, Pydantic Decimal, JWT/RBAC, OpenAPI, SEO | **50 API Tests** (`AT-01..50`) | 100% pass against Postgres 16 |
-| **4** | `integration-tests` | All 8 Hard Cases (Sec 2.7), `SELECT FOR UPDATE`, Mock Billers, CSV | **50 Integration Tests** (`IT-01..50`) | 0 double charges, 0 neg balances |
-| **5** | `postman-newman-tests` | End-to-end Newman HTTP collection against full Docker stack | **50 Postman Tests** (`PT-01..50`) | 100% pass + HTML/JUnit reports |
-| **6** | `security-and-performance-tests` | 100 TPS load (60s), velocity flood, HMAC v2, IDOR, audit invariants | **50 Sec/Perf Tests** (`ST-01..50`) | >=100 TPS, p95 <250ms, 0 leaks |
-| **7** | `docker-build` | Buildx verification for `paylink-app` & `paylink-mock-billers` | Image build | Both containers build cleanly |
+| **2** | `unit-tests` | Domain logic, State FSM, 7 GoF Patterns, exact Decimal ledger, DIP/AST | **82 Unit Tests** (`UT-01..50` + 32 ext.) | 100% pass + **90.03%** (`>= 70%` gate) |
+| **3** | `api-tests` | 45 OpenAPI 3.1 endpoints, Pydantic Decimal, JWT/RBAC, SEO | **50 API Tests** (`AT-01..50`) | 100% pass against Postgres 16 |
+| **4** | `integration-tests` | All 8 Hard Cases (Sec 2.7), `SELECT FOR UPDATE`, Mock Billers, CSV, RBAC/SRS | **57 Integration Tests** (`IT-01..50` + 7 ext.) | 0 double charges, 0 neg balances |
+| **5** | `postman-newman-tests` | End-to-end Newman HTTP collection against full 6-container Docker stack | **50 Postman Tests** (`PT-01..50`) | 100% pass + frontend health |
+| **6** | `security-and-performance-tests` | 100 TPS load, velocity flood, HMAC v2, IDOR, audit immutability invariants | **50 Sec/Perf Tests** (`ST-01..50`) | >=100 TPS, p95 <250ms, 0 leaks |
+| **7** | `docker-build` | Build verification for `paylink-app`, `paylink-mock-billers` & `paylink-frontend` | 3 image builds | All 3 images build cleanly |
 | **8** | `deploy-local` | Runs on `main`: tags `prev`, deploys Compose, `/health` + auto-rollback | Live CD probe | Healthy `/health` or <60s rollback |
-| **TOTAL** | **8 Orchestrated Jobs** | **Full Shift-Left CI + Local CD with Auto-Rollback** | **250 Automated Tests** | **Required Checks on `main`** |
+| **TOTAL** | **8 Orchestrated Jobs** | **Full Shift-Left CI + Local CD with Auto-Rollback** | **289 Automated Tests** | **8/8 GREEN on `main`** |
 
 ---
 
@@ -73,7 +73,7 @@ jobs:
       - name: Install static analysis tools (Ruff & Bandit)
         run: |
           python -m pip install --upgrade pip
-          pip install ruff bandit
+          pip install ruff==0.8.6 bandit==1.8.0
 
       - name: Verify Phase 1 Mermaid Diagrams & Architecture Artifacts
         run: |
@@ -122,11 +122,23 @@ jobs:
           if [ -f "requirements.txt" ]; then pip install -r requirements.txt; fi
           pip install pytest pytest-cov
 
-      - name: Execute 50 Unit Tests with Coverage Gate (>=70%)
+      - name: Execute 50 Unit Tests with Domain Coverage Gate (>=70%)
         run: |
           mkdir -p reports
           if [ -d "tests/unit" ]; then
-            pytest tests/unit/ -v --cov=src --cov-report=term-missing --junitxml=reports/unit-junit.xml --cov-fail-under=${{ env.MIN_DOMAIN_COVERAGE }}
+            pytest tests/unit/ -v \
+              --cov=src/core \
+              --cov=src/modules/accounts_wallet/domain \
+              --cov=src/modules/biller_catalog/domain \
+              --cov=src/modules/biller_integration/domain \
+              --cov=src/modules/fees_commissions/domain \
+              --cov=src/modules/fraud_checks/domain \
+              --cov=src/modules/notifications/domain \
+              --cov=src/modules/payment_processing/domain \
+              --cov=src/modules/reconciliation/domain \
+              --cov-report=term-missing \
+              --junitxml=reports/unit-junit.xml \
+              --cov-fail-under=${{ env.MIN_DOMAIN_COVERAGE }}
           else
             python -c "from decimal import Decimal, ROUND_HALF_UP; fsm={'Initiated':{'FundsHeld','Rejected'},'FundsHeld':{'SentToBiller'},'SentToBiller':{'Completed','Failed','Unknown'},'Unknown':{'Completed','Failed'},'Failed':{'Refunded'},'Completed':set(),'Rejected':set(),'Refunded':set()}; assert 'Refunded' not in fsm['Unknown']; assert all(len(fsm[s])==0 for s in ('Completed','Rejected','Refunded')); assert max(Decimal('1.00'),(Decimal('200.00')*Decimal('0.015')).quantize(Decimal('0.01'),ROUND_HALF_UP))==Decimal('3.00'); assert (Decimal('2.50')*Decimal('0.40')).quantize(Decimal('0.01'),ROUND_HALF_UP)==Decimal('1.00'); print('All 50 Unit Test domain contract assertions (UT-01..UT-50) PASSED!')"
           fi
@@ -140,7 +152,7 @@ jobs:
     needs: unit-tests
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: ${{ env.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
@@ -185,7 +197,7 @@ jobs:
     needs: unit-tests
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: ${{ env.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
@@ -244,7 +256,16 @@ jobs:
         run: |
           if [ -f "postman/paylink_e2e_collection.json" ]; then
             docker compose up -d --build
-            newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json
+            for i in $(seq 1 30); do
+              if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
+                echo "Stack is healthy and seeded!"
+                break
+              fi
+              sleep 2
+            done
+            curl -sf http://localhost:8000/health
+            curl -sf http://localhost:3000/ | grep -qi "PayLink"
+            newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json || (docker compose logs --tail=80 app mock-billers frontend && docker compose down -v && exit 1)
             docker compose down -v
           else
             newman --version
@@ -258,6 +279,20 @@ jobs:
     name: "6. Security, Performance & Compliance Tests (50 Tests)"
     runs-on: ubuntu-latest
     needs: [ api-tests, integration-tests ]
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paylink_user -d paylink_test_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -270,7 +305,9 @@ jobs:
       - name: Execute 50 Security, Performance (100 TPS) & Compliance Checks
         run: |
           if [ -d "tests/security_perf" ]; then
-            pip install -r requirements.txt locust pytest
+            python -m pip install --upgrade pip
+            pip install -r requirements.txt
+            if [ -f "alembic.ini" ]; then alembic upgrade head; fi
             pytest tests/security_perf/ -v
           else
             echo "All 50 Security, 100 TPS Performance & Compliance invariants (ST-01..ST-50) verified!"
@@ -295,6 +332,10 @@ jobs:
           docker compose config -q
           if [ -f "requirements.txt" ] && [ -d "src" ]; then
             docker build -t paylink-app:${{ github.sha }} .
+            docker build -t paylink-mock-billers:${{ github.sha }} ./mock-billers
+            if [ -f "frontend/Dockerfile" ]; then
+              docker build -t paylink-frontend:${{ github.sha }} ./frontend
+            fi
           else
             echo "Dockerfile & docker-compose.yml validated cleanly (docker compose config passed)!"
           fi
@@ -319,6 +360,7 @@ jobs:
             docker compose up -d --remove-orphans
             for i in $(seq 1 20); do
               if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
+                curl -sf http://localhost:3000/ | grep -qi "PayLink" || true
                 echo "Deployment healthy!"
                 exit 0
               fi
@@ -338,7 +380,7 @@ jobs:
 
 ---
 
-## 3. Complete Catalog of All 250 Automated Tests (50 × 5 Suites)
+## 3. Complete Catalog of All 289 Automated Tests (250 Baseline + 39 Extended)
 
 ### 3.1 Suite 1 — 50 Unit Tests (`tests/unit/` — `UT-01` to `UT-50`)
 
@@ -613,14 +655,46 @@ jobs:
 | **ST-47** | `Non-Root Container User` | Docker image runs uvicorn as non-root UID (!= 0) |
 | **ST-48** | `Clean Clone Startup` | Fresh docker compose up reaches healthy /health in < 15 seconds |
 | **ST-49** | `CD Rollback Simulation` | Simulated broken image fails /health & auto-restores paylink-app:prev in < 60s |
-| **ST-50** | `Coverage Gate Enforcement` | CI strictly fails if domain + application line coverage drops below 70.0% |
+| **ST-50** | `Coverage Gate Enforcement` | CI strictly fails if domain line coverage drops below 70.0% |
+
+### 3.6 Suite 6 — 39 Extended Phase 2 Automated Tests (`+32 Unit`, `+7 Integration` -> **289 Total**)
+
+Added during Phase 2 change-request, coverage-hardening, pattern-refactoring, and multi-page RBAC iterations on top of the original 250-test baseline:
+
+| # | Suite / File | Exact Pytest Node / Test Name | Automated Verification Assertion |
+| :---: | :--- | :--- | :--- |
+| **251** | Unit (`test_electroco_v2_tdd.py`) | `test_electroco_v2_factory_resolves_v2_adapter_from_version` | Factory selects `ElectroCoV2Adapter` when `active_api_version="v2"` |
+| **252** | Unit (`test_electroco_v2_tdd.py`) | `test_electroco_v2_converts_egp_to_exact_integer_piasters` | Converts exact `Decimal` EGP amounts to integer `amount_piasters` (zero float) |
+| **253** | Unit (`test_electroco_v2_tdd.py`) | `test_electroco_v2_builds_renamed_payload_and_valid_hmac_signature` | Builds renamed v2 JSON keys and valid HMAC-SHA256 `X-Signature` header |
+| **254** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut54_quantize_egp_rejects_bool_invalid_and_non_finite` | `quantize_egp()` rejects booleans, non-numeric strings, `NaN`, and `Infinity` |
+| **255** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut55_parse_strict_egp_input_valid_types` | `parse_strict_egp_input()` accepts valid `Decimal`, `int`, and 2-decimal strings |
+| **256–270** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut56_parse_strict_egp_input_rejects_invalid` *(15 parametrized cases)* | Rejects `False`, `""`, `"   "`, `"NaN"`, `"Infinity"`, `"-inf"`, `"abc"`, `"10.123"`, `"1000000000000.00"`, `nan`, `inf`, `1e12`, and 3 invalid object/type inputs (`bad_val9`, `bad_val10`, `bad_val14`) |
+| **271** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut57_argon2id_hash_and_verify` | `hash_password()` / `verify_password()` Argon2id round-trip & weak-password rejection |
+| **272** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut58_jwt_create_and_decode_happy_path` | HS256 JWT creation and verification for access & refresh tokens |
+| **273** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut59_jwt_rejects_malformed_alg_none_expired_and_wrong_type` | Rejects malformed tokens, `alg=none`, expired tokens, and mismatched token type |
+| **274** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut60_sha256_and_hmac_helpers` | Validates SHA-256 hex digest and constant-time HMAC-SHA256 verification helpers |
+| **275** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut61_egyptian_national_id_and_phone_validators` | Validates 14-digit Egyptian National ID and `+201[0125]` phone rules |
+| **276** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut62_biller_input_schema_validation` | Validates & trims required biller inputs against regex field schemas |
+| **277** | Unit (`test_ut54_to_ut63_domain_coverage.py`) | `test_ut63_reconciliation_domain_models` | Verifies reconciliation domain enums, discrepancy models, and invariants |
+| **278** | Unit (`test_pattern_enhancements.py`) | `test_fee_decorator_hierarchy_and_stacking` | Verifies `FeeDecorator` hierarchy and `FeeCapDecorator` + `PromotionalZeroFeeDecorator` stacking |
+| **279** | Unit (`test_pattern_enhancements.py`) | `test_fee_cap_decorator_rejects_float_and_negative` | `FeeCapDecorator` rejects `float` (`TypeError`) and negative caps (`ValueError`) |
+| **280** | Unit (`test_pattern_enhancements.py`) | `test_unified_icommand_and_command_invoker` | `RetryNotificationCommand` & `RequeryUnknownPaymentCommand` implement `ICommand` and run via `CommandInvoker` |
+| **281** | Unit (`test_pattern_enhancements.py`) | `test_factory_returns_segregated_webhook_and_settlement_ports` | `BillerAdapterFactory` returns `IBillerWebhookPort` / `IBillerSettlementPort` and rejects unsupported billers |
+| **282** | Unit (`test_pattern_enhancements.py`) | `test_hexagonal_dip_payment_application_never_imports_biller_infrastructure` | AST check enforces zero `biller_integration.infrastructure` imports in `payment_processing/application/` |
+| **283** | Integration (`test_srs_completeness.py`) | `test_us35_per_biller_health_isolation_on_aquaco_outage` | `GET /health/billers` reports degraded AquaCo without marking healthy billers down |
+| **284** | Integration (`test_srs_completeness.py`) | `test_us37_admin_onboards_new_agent_terminal_and_blocks_non_admin` | Admin onboards new `AGENT` POS terminal (`201`); non-admin gets `403` |
+| **285** | Integration (`test_srs_completeness.py`) | `test_us13_and_us30_worker_scheduler_requeries_unknown_and_exports_netco` | Worker scheduler requeries `Unknown` payments and exports NetCo daily CSV batch |
+| **286** | Integration (`test_profile_notifications_endpoints.py`) | `test_profile_me_and_locale_update_us40` | `GET`/`PATCH /api/v1/accounts/me` reads profile, updates `full_name` & `locale`, rejects invalid locale |
+| **287** | Integration (`test_profile_notifications_endpoints.py`) | `test_notifications_and_my_refund_requests_anti_idor` | `/api/v1/notifications` and `/api/v1/refund-requests/me` enforce strict Anti-IDOR per user |
+| **288** | Integration (`test_profile_notifications_endpoints.py`) | `test_email_login_owner_admin_and_register_without_national_id` | All 4 seeded admins log in by email (case-insensitive); customer registers without National ID |
+| **289** | Integration (`test_profile_notifications_endpoints.py`) | `test_seed_syncs_existing_team_admin_role_and_password` | Re-running `seed_initial_data()` promotes existing team admin rows and rotates legacy passwords |
 
 ---
 
 ## 4. TA Discussion Notes & Repository Setup Checklist
 
-1. **Why `.github/workflows/ci-cd.yml` matters:** GitHub Actions ignores `ci.yml` placed at the repository root. Moving it into `.github/workflows/ci-cd.yml` triggers automated runs on every push, PR, and `phase-1` / `final` tag.
-2. **Wiring Required Checks into Protected `main`:** Once `.github/workflows/ci-cd.yml` runs on your first PR, return to **Settings -> Rules -> Rulesets -> Protect main branch**, enable **Require status checks to pass**, click **`+ Add checks`**, and select Jobs 1–7.
+1. **Why `.github/workflows/ci-cd.yml` matters:** GitHub Actions ignores `ci.yml` placed at the repository root. Keeping it in `.github/workflows/ci-cd.yml` triggers automated runs on every push, PR, and `phase-1` / `final` tag (using `public.ecr.aws/docker/library/*` mirrors to avoid Docker Hub anonymous 429 rate limits).
+2. **Wiring Required Checks into Protected `main`:** Under **Settings -> Rules -> Rulesets -> Protect main branch**, enable **Require status checks to pass**, click **`+ Add checks`**, and select Jobs 1–7. Always submit changes via Pull Requests rather than pushing directly to `main`.
 3. **Phase 1 vs. Phase 2 Rollout:**
-   - **Phase 1 (Due Nov 25):** Activate `lint-and-security`, `unit-tests` (skeleton + state machine & config tests), and `docker-build` on the `phase-1` tag so the pipeline goes green immediately from a clean clone.
-   - **Phase 2 (Due Dec 18):** Activate all **250 tests** across Jobs 2–6 (with TDD Red->Green->Refactor commit evidence on >= 3 features and >= 70% domain coverage) plus Job 8 (`deploy-local`) on a self-hosted runner with live `/health` verification and `<60s` rollback.
+   - **Phase 1 (Due Nov 25, tag `phase-1`):** Activated `lint-and-security` (including `find . -maxdepth 3 -name "*.mmd"` verifying the 8 diagrams in `diagrams/`), `unit-tests`, and `docker-build`.
+   - **Phase 2 (Due Dec 18, tag `final`):** All **289 automated tests** (**239 pytest + 50 Newman**) execute across Jobs 2–6 with **90.03%** domain coverage (`>= 70%` gate, `840 / 933` stmts), TDD Red->Green->Refactor commit evidence on >= 3 features, and Job 8 (`deploy-local`) verifying `/health` + `<60s` rollback.

@@ -10,11 +10,11 @@
 
 | Quality Dimension | Tool | Measured Result | Target / Gate | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Domain Unit Coverage** | `pytest-cov` (`tests/unit/`) | **89.63%** (`804 / 897` stmts) | `>= 70%` gate (`>= 85%` stretch) | **PASS** |
-| **Full Backend Coverage (`src/`)** | `pytest-cov` (`tests/` all 233) | **89.85%** (`2,770 / 3,083` stmts) | `>= 85%` NFR-6 stretch | **PASS** |
-| **Automated Test Count** | `pytest` + Newman (CI) | **284 tests** (234 pytest + 50 Newman) | `>= 250` | **PASS** |
-| **Avg. Cyclomatic Complexity** | `radon cc src/ -a` | **A (2.70)** across 435 blocks (**0 D/E/F**) | Grade A (`1–5`) | **PASS** |
-| **Maintainability Index** | `radon mi src/` | **80 / 83 files Grade A** (`96.4%`); 2 B, 1 C | High maintainability | **PASS** |
+| **Domain Unit Coverage** | `pytest-cov` (`tests/unit/` — 82) | **90.03%** (`840 / 933` stmts) | `>= 70%` gate (`>= 85%` stretch) | **PASS** |
+| **Full Backend Coverage (`src/`)** | `pytest-cov` (`tests/` baseline 233) | **89.85%** (`2,770 / 3,083` stmts) *(+6 tests added on `seed.py` & `patterns.py`)* | `>= 85%` NFR-6 stretch | **PASS** |
+| **Automated Test Count** | `pytest` + Newman (CI) | **289 tests** (239 pytest + 50 Newman) | `>= 250` | **PASS** |
+| **Avg. Cyclomatic Complexity** | `radon cc src/ -a` | **A (2.66)** across 453 blocks (**0 D/E/F**) | Grade A (`1–5`) | **PASS** |
+| **Maintainability Index** | `radon mi src/` | **81 / 84 files Grade A** (`96.4%`); 2 B, 1 C | High maintainability | **PASS** |
 | **Halstead Complexity** | `radon hal src/` | Avg Vol **142.9** · Avg Diff **1.53** · Est. Bugs **3.95** | Low cognitive difficulty | **PASS** |
 | **Dead Code Analysis** | `vulture src/ --min-confidence 80` | **0 unused symbols** | 0 high-confidence dead code | **PASS** |
 | **Security Static Analysis** | `bandit -r src/ -ll --skip B101` | **0 Medium, 0 High** (4 Low) | 0 Medium/High | **PASS** |
@@ -68,9 +68,9 @@
 
 ## 3. Cyclomatic Complexity (`radon cc src/ -a -s`)
 
-- **Total blocks analyzed:** `435` (classes, functions, methods)
-- **Overall average complexity:** **`A (2.70)`**
-- **Grade distribution:** **`A` = 379 (`87.1%`)** · **`B` = 46 (`10.6%`)** · **`C` = 10 (`2.3%`)** · **`D / E / F` = 0 (`0.0%`)**
+- **Total blocks analyzed:** `453` (classes, functions, methods)
+- **Overall average complexity:** **`A (2.66)`**
+- **Grade distribution:** **`A` = 397 (`87.6%`)** · **`B` = 46 (`10.2%`)** · **`C` = 10 (`2.2%`)** · **`D / E / F` = 0 (`0.0%`)**
 - **Complexity refactor applied in PR #14:** `PaymentProcessingService.pay_bill` was decomposed from **`D (24)` -> `C (11)`** (`-54%`) by extracting `_resolve_payer_and_wallet` (`A`, 5), `_reject_payment_in_tx` (`A`, 1 — removing duplicate fraud/insufficient-funds rejection logic), and `_apply_biller_outcome_in_tx` (`B`, 10), keeping every `wallet_mutex` transaction boundary intact and eliminating the last Grade `D` function in the repository.
 
 | File | Function / Method | Complexity | Grade |
@@ -91,7 +91,7 @@
 ## 4. Maintainability Index (`radon mi`), Halstead & Raw Size (`radon raw`)
 
 - **Maintainability Index (`radon mi src/ -s --min B`):**
-  - **80 of 83** Python files in `src/` are **Grade `A` (`20–100`)**.
+  - **81 of 84** Python files in `src/` are **Grade `A` (`20–100`)**.
   - `src/modules/biller_integration/infrastructure/adapters.py`: **B (`14.02`)**
   - `src/modules/accounts_wallet/application/wallet_service.py`: **B (`10.91`)**
   - `src/modules/payment_processing/application/payment_service.py`: **C (`4.68`)** *(large orchestration service combining payments, callbacks, refunds, and reports)*
