@@ -42,14 +42,16 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { ProtocolBadge } from '../components/StatusBadges';
+import { cleanDisplayName } from '../components/uiHelpers';
 
 interface AdminDashboardPageProps {
   section?: 'overview' | 'billers' | 'rules' | 'recon' | 'agents' | 'audit';
 }
 
 export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ section }) => {
-  const { session } = useAuth();
-  const { t } = useI18n();
+  const { session, profile } = useAuth();
+  const { locale, t } = useI18n();
+  const welcomeName = cleanDisplayName(profile?.full_name || session?.displayName);
 
   const [tab, setTab] = useState<'overview' | 'billers' | 'rules' | 'recon' | 'agents' | 'audit'>(
     section ?? 'overview'
@@ -397,6 +399,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ section 
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
+          {welcomeName && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-nile-700 mb-1">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{locale === 'ar' ? `أهلاً بك، ${welcomeName}` : `Welcome, ${welcomeName}`}</span>
+            </div>
+          )}
           <h1 className="text-2xl font-extrabold tracking-tight text-[#0A1628]">
             {t.admin.pageTitle}
           </h1>

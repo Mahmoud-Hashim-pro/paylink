@@ -87,15 +87,21 @@ def test_notifications_and_my_refund_requests_anti_idor(client: TestClient) -> N
 
 
 def test_email_login_owner_admin_and_register_without_national_id(client: TestClient) -> None:
-    # Seeded owner admin logs in by email
-    r_admin = client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "modihashim2006@gmail.com", "password": "12345678"},
-    )
-    assert r_admin.status_code == 200
-    admin_data = r_admin.json()
-    assert admin_data["role"] == "ADMIN"
-    assert admin_data["email"] == "modihashim2006@gmail.com"
+    # All seeded team admins (plus platform admin) share the unified admin password
+    for identifier, expected_email in (
+        ("admin@paylink.eg", "admin@paylink.eg"),
+        ("modihashim2006@gmail.com", "modihashim2006@gmail.com"),
+        ("medotemo2000@gmail.com", "medotemo2000@gmail.com"),
+        ("Johnsameh1448@gmail.com", "johnsameh1448@gmail.com"),
+    ):
+        r_admin = client.post(
+            "/api/v1/auth/login",
+            json={"identifier": identifier, "password": "PayLinkAdmin#2026"},
+        )
+        assert r_admin.status_code == 200, f"Login failed for {identifier}: {r_admin.text}"
+        admin_data = r_admin.json()
+        assert admin_data["role"] == "ADMIN"
+        assert admin_data["email"] == expected_email
 
     # Customer self-registers with email + local 01x phone, NO national_id
     r_reg = client.post(
@@ -123,3 +129,42 @@ def test_email_login_owner_admin_and_register_without_national_id(client: TestCl
         json={"identifier": "01055667788", "password": "NadiaPass#2026"},
     )
     assert r_login_local.status_code == 200
+
+
+def test_seed_syncs_existing_team_admin_role_and_password(client: TestClient) -> None:
+    from sqlalchemy import select
+    from src.core.security import hash_password
+    from src.infrastructure.database import get_session_factory
+    from src.infrastructure.models import UserModel
+    from src.infrastructure.seed import seed_initial_data
+
+    session_factory = get_session_factory()
+    with session_factory() as db:
+        owner = db.scalar(select(UserModel).where(UserModel.email == "modihashim2006@gmail.com"))
+        mohamed = db.scalar(select(UserModel).where(UserModel.email == "medotemo2000@gmail.com"))
+        assert owner is not None and mohamed is not None
+        # Simulate pre-existing legacy password and demoted/blocked teammate row
+        owner.password_hash = hash_password("12345678")
+        mohamed.role = "CUSTOMER"
+        mohamed.verification_level = "BASIC"
+        mohamed.status = "BLOCKED"
+        db.commit()
+
+        seed_initial_data(db)
+
+    r_old = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "modihashim2006@gmail.com", "password": "12345678"},
+    )
+    assert r_old.status_code == 401
+
+    r_new = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "medotemo2000@gmail.com", "password": "PayLinkAdmin#2026"},
+    )
+    assert r_new.status_code == 200
+    tok = r_new.json()["access_token"]
+    me = client.get("/api/v1/accounts/me", headers=auth_headers(tok)).json()
+    assert me["role"] == "ADMIN"
+    assert me["status"] == "ACTIVE"
+    assert me["verification_level"] == "VERIFIED"

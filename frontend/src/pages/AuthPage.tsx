@@ -56,10 +56,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, nextRoute }) => 
         return nextRoute;
       }
       if (nextRoute.startsWith('agent') && (role === 'AGENT' || role === 'ADMIN')) return nextRoute;
+      if (nextRoute === 'dashboard' && role === 'CUSTOMER') return nextRoute;
+      if ((nextRoute === 'pay' || nextRoute === 'cards') && (role === 'CUSTOMER' || role === 'AGENT')) {
+        return nextRoute;
+      }
       if (
-        !nextRoute.startsWith('admin') &&
-        !nextRoute.startsWith('support') &&
-        !nextRoute.startsWith('agent')
+        nextRoute === 'transactions' ||
+        nextRoute === 'notifications' ||
+        nextRoute === 'profile' ||
+        nextRoute === 'billers' ||
+        nextRoute === 'use-cases'
       ) {
         return nextRoute;
       }
@@ -124,7 +130,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, nextRoute }) => 
         onClick={() => onNavigate('landing')}
         className="inline-flex items-center gap-2 text-xs font-semibold text-[#556275] hover:text-[#0A1628]"
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
+        <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
         <span>{t.auth.backHome}</span>
       </button>
 

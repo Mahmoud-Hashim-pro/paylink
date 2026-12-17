@@ -1,6 +1,6 @@
 # PayLink — Automated Code Quality, Coverage & Complexity Metrics Report
 
-**Generated:** 2026-12-16  
+**Generated:** 2026-12-17  
 **Repository:** `Mahmoud-Hashim-pro/paylink`  
 **Scope:** Backend (`src/`, Python 3.12 / FastAPI), Automated Tests (`tests/`), and Frontend (`frontend/`, React 19 / TypeScript 5.7 / Vite 6)
 
@@ -12,8 +12,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Domain Unit Coverage** | `pytest-cov` (`tests/unit/`) | **89.63%** (`804 / 897` stmts) | `>= 70%` gate (`>= 85%` stretch) | **PASS** |
 | **Full Backend Coverage (`src/`)** | `pytest-cov` (`tests/` all 233) | **89.85%** (`2,770 / 3,083` stmts) | `>= 85%` NFR-6 stretch | **PASS** |
-| **Automated Test Count** | `pytest` + Newman (CI) | **283 tests** (233 pytest + 50 Newman) | `>= 250` | **PASS** |
-| **Avg. Cyclomatic Complexity** | `radon cc src/ -a` | **A (2.69)** across 434 blocks (**0 D/E/F**) | Grade A (`1–5`) | **PASS** |
+| **Automated Test Count** | `pytest` + Newman (CI) | **284 tests** (234 pytest + 50 Newman) | `>= 250` | **PASS** |
+| **Avg. Cyclomatic Complexity** | `radon cc src/ -a` | **A (2.70)** across 435 blocks (**0 D/E/F**) | Grade A (`1–5`) | **PASS** |
 | **Maintainability Index** | `radon mi src/` | **80 / 83 files Grade A** (`96.4%`); 2 B, 1 C | High maintainability | **PASS** |
 | **Halstead Complexity** | `radon hal src/` | Avg Vol **142.9** · Avg Diff **1.53** · Est. Bugs **3.95** | Low cognitive difficulty | **PASS** |
 | **Dead Code Analysis** | `vulture src/ --min-confidence 80` | **0 unused symbols** | 0 high-confidence dead code | **PASS** |
@@ -68,9 +68,9 @@
 
 ## 3. Cyclomatic Complexity (`radon cc src/ -a -s`)
 
-- **Total blocks analyzed:** `434` (classes, functions, methods)
-- **Overall average complexity:** **`A (2.69)`**
-- **Grade distribution:** **`A` = 379 (`87.3%`)** · **`B` = 45 (`10.4%`)** · **`C` = 10 (`2.3%`)** · **`D / E / F` = 0 (`0.0%`)**
+- **Total blocks analyzed:** `435` (classes, functions, methods)
+- **Overall average complexity:** **`A (2.70)`**
+- **Grade distribution:** **`A` = 379 (`87.1%`)** · **`B` = 46 (`10.6%`)** · **`C` = 10 (`2.3%`)** · **`D / E / F` = 0 (`0.0%`)**
 - **Complexity refactor applied in PR #14:** `PaymentProcessingService.pay_bill` was decomposed from **`D (24)` -> `C (11)`** (`-54%`) by extracting `_resolve_payer_and_wallet` (`A`, 5), `_reject_payment_in_tx` (`A`, 1 — removing duplicate fraud/insufficient-funds rejection logic), and `_apply_biller_outcome_in_tx` (`B`, 10), keeping every `wallet_mutex` transaction boundary intact and eliminating the last Grade `D` function in the repository.
 
 | File | Function / Method | Complexity | Grade |

@@ -61,6 +61,12 @@ export function formatFieldLabel(key: string): string {
     .join(' ');
 }
 
+export function cleanDisplayName(name?: string, fallback = ''): string {
+  if (!name) return fallback;
+  const cleaned = name.replace(/\([^)]*\)/g, '').trim();
+  return cleaned || fallback;
+}
+
 export function getInitials(name?: string, fallback = 'PL'): string {
   if (!name) return fallback;
   const cleaned = name.replace(/\([^)]*\)/g, '').trim();

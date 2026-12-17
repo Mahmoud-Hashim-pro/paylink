@@ -269,7 +269,23 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
         session.walletId &&
         effectiveCardChargePiasters > 0
       ) {
-        // Pre-validate bill amount & required inputs before charging the saved card
+        // Pre-validate account status, bill amount & required inputs before charging the saved card
+        if (profile?.status === 'BLOCKED') {
+          setError(
+            isAr
+              ? 'لم يتم خصم أي مبلغ من بطاقتك: حسابك موقوف حالياً. تواصل مع الدعم لإعادة التفعيل.'
+              : 'Card not charged: your account is currently BLOCKED. Contact support to reactivate.'
+          );
+          return;
+        }
+        if (profile?.blocked_until && new Date(profile.blocked_until) > new Date()) {
+          setError(
+            isAr
+              ? `لم يتم خصم أي مبلغ من بطاقتك: الحساب مقيد مؤقتاً بسبب حماية السرعة حتى ${new Date(profile.blocked_until).toLocaleTimeString()}.`
+              : `Card not charged: temporary velocity freeze active until ${new Date(profile.blocked_until).toLocaleTimeString()}.`
+          );
+          return;
+        }
         const minP = selectedService ? toPiasters(selectedService.min_amount) : 500;
         const maxP = selectedService ? toPiasters(selectedService.max_amount) : 1000000;
         if (billPiasters < minP || billPiasters > maxP) {
