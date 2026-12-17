@@ -41,14 +41,14 @@ const FSM_STATES: Array<{
     arDesc: 'تسجيل نية الدفع تحت مفتاح منع التكرار SHA-256 قبل فحص الاحتيال والرصيد.',
   },
   {
-    key: 'Validated',
-    enDesc: 'Passed Chain of Responsibility checks: Account Active, KYC daily cap, amount bounds, velocity guard.',
-    arDesc: 'اجتاز سلسلة فحص الاحتيال: الحساب نشط، الحد اليومي للتحقق، حدود المبلغ وحماية السرعة.',
-  },
-  {
     key: 'FundsHeld',
     enDesc: 'Atomic double-bucket hold placed under SELECT FOR UPDATE: AVAILABLE debited, HELD credited.',
     arDesc: 'حجز ذري للمبلغ تحت قفل الصفوف: خصم من المتاح وإضافة في رصيد المحجوز.',
+  },
+  {
+    key: 'Rejected',
+    enDesc: 'Terminal pre-biller rejection when Fraud Chain of Responsibility or balance validation fails.',
+    arDesc: 'رفض نهائي قبل الإرسال للجهة عند فشل سلسلة فحص الاحتيال أو عدم كفاية الرصيد.',
   },
   {
     key: 'SentToBiller',

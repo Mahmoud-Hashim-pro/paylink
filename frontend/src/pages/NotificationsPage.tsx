@@ -23,10 +23,12 @@ export const NotificationsPage: React.FC = () => {
   const [status, setStatus] = useState<string>('');
   const [scope, setScope] = useState<'me' | 'all'>(isStaff ? 'all' : 'me');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!session) return;
     setLoading(true);
+    setError(null);
     try {
       const res = await api.listNotifications(session.accessToken, {
         channel: channel || undefined,
@@ -35,6 +37,8 @@ export const NotificationsPage: React.FC = () => {
         limit: 100,
       });
       setItems(res.notifications);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load notifications.');
     } finally {
       setLoading(false);
     }
@@ -89,7 +93,7 @@ export const NotificationsPage: React.FC = () => {
       {/* Filters */}
       <div className="nile-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          {['', 'SMS', 'PUSH'].map((ch) => (
+          {['', 'SMS', 'PUSH', 'EMAIL'].map((ch) => (
             <button
               key={ch || 'ALL'}
               onClick={() => setChannel(ch)}
@@ -135,6 +139,14 @@ export const NotificationsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Error */}
+      {error && (
+        <div className="nile-card p-4 border-s-4 border-s-[#D92D20] text-xs font-semibold text-[#B42318] flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Feed */}
       {items.length === 0 ? (
