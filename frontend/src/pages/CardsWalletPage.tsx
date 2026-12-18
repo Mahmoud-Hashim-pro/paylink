@@ -27,11 +27,17 @@ import {
 import { RouteKey } from '../components/AppShell';
 import { AddCardModal, CardVisual } from '../components/CardComponents';
 import {
+  computeTotalBalancePiasters,
+  creditCardBalance,
+  debitCardBalance,
   formatMoney,
+  fromPiasters,
   getSavedCards,
   saveCards,
   SavedCard,
   subscribeSavedCards,
+  sumCardsBalancePiasters,
+  toPiasters,
 } from '../components/uiHelpers';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
@@ -103,8 +109,20 @@ export const CardsWalletPage: React.FC<CardsWalletPageProps> = ({ onNavigate, re
     setBanner({
       type: 'ok',
       msg: isAr
-        ? `تم حفظ بطاقة ${newCard.brand} المنتهية بـ ${newCard.last4} بنجاح. يمكنك الآن اختيارها مباشرة في صفحة دفع الفواتير أو ملفك الشخصي بدون إعادة إدخال بياناتها.`
-        : `Saved ${newCard.brand} ending in ${newCard.last4} (PCI-safe token: full PAN & CVV discarded). You can now select it directly on Pay Bills and Profile.`,
+        ? `تم حفظ بطاقة ${newCard.brand} المنتهية بـ ${newCard.last4} برصيد افتتاحي ${formatMoney(fromPiasters(newCard.balancePiasters))} ج.م. يمكنك استخدامها فوراً في دفع الفواتير.`
+        : `Saved ${newCard.brand} •••• ${newCard.last4} with ${formatMoney(fromPiasters(newCard.balancePiasters))} EGP balance. Ready for direct bill settlement.`,
+    });
+  };
+
+  const handleReloadCard = (card: SavedCard) => {
+    if (!session) return;
+    creditCardBalance(session.userId, card.id, 100000);
+    syncCards();
+    setBanner({
+      type: 'ok',
+      msg: isAr
+        ? `تم تزويد رصيد بطاقة ${card.brand} •••• ${card.last4} بمبلغ 1,000.00 ج.م تجريبي.`
+        : `Added 1,000.00 EGP sandbox bank funds to ${card.brand} •••• ${card.last4}.`,
     });
   };
 
@@ -132,22 +150,44 @@ export const CardsWalletPage: React.FC<CardsWalletPageProps> = ({ onNavigate, re
   const handleTopUp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session?.walletId) return;
+    const cleanAmt = amount.trim().replace(/,/g, '');
+    const topUpPiasters = toPiasters(cleanAmt);
+    const card = cards.find((c) => c.id === selectedCardId) ?? null;
+    if (topUpPiasters <= 0) {
+      setBanner({
+        type: 'err',
+        msg: isAr ? 'يرجى إدخال مبلغ صحيح أكبر من صفر.' : 'Please enter a valid positive amount.',
+      });
+      return;
+    }
+    if (card && card.balancePiasters < topUpPiasters) {
+      setBanner({
+        type: 'err',
+        msg: isAr
+          ? `رصيد البطاقة ${card.brand} •••• ${card.last4} (${formatMoney(fromPiasters(card.balancePiasters))} ج.م) غير كافٍ لتحويل ${formatMoney(cleanAmt)} ج.م إلى المحفظة.`
+          : `Insufficient balance on ${card.brand} •••• ${card.last4} (${formatMoney(fromPiasters(card.balancePiasters))} EGP) to transfer ${formatMoney(cleanAmt)} EGP.`,
+      });
+      return;
+    }
     setBusy(true);
     setBanner(null);
     try {
-      const { data } = await api.topUpWallet(
+      const { status, data } = await api.topUpWallet(
         session.accessToken,
         session.walletId,
-        amount.trim(),
+        cleanAmt,
         'SIMULATED_CARD',
         idemKey
       );
-      const card = cards.find((c) => c.id === selectedCardId);
+      if (card && status === 201) {
+        debitCardBalance(session.userId, card.id, topUpPiasters, idemKey);
+        syncCards();
+      }
       setBanner({
         type: 'ok',
         msg: isAr
-          ? `تم شحن ${formatMoney(data.amount)} ج.م بنجاح${card ? ` من بطاقة ${card.brand} •••• ${card.last4}` : ''}! الرصيد المتاح: ${formatMoney(data.available_balance)} ج.م (مرجع: ${data.reference_id}).`
-          : `Credited ${formatMoney(data.amount)} EGP${card ? ` via ${card.brand} •••• ${card.last4}` : ''}! Available balance: ${formatMoney(data.available_balance)} EGP (Ref: ${data.reference_id}).`,
+          ? `تم تحويل ${formatMoney(data.amount)} ج.م إلى محفظتك${card ? ` مع الخصم من بطاقة ${card.brand} •••• ${card.last4}` : ''}. رصيد المحفظة المتاح: ${formatMoney(data.available_balance)} ج.م (مرجع: ${data.reference_id}).`
+          : `Transferred ${formatMoney(data.amount)} EGP to your PayLink Wallet${card ? ` (debited from ${card.brand} •••• ${card.last4})` : ''}. Wallet balance: ${formatMoney(data.available_balance)} EGP (Ref: ${data.reference_id}).`,
       });
       setIdemKey(generateIdempotencyKey('TOPUP'));
       await loadWallet();
@@ -219,30 +259,43 @@ export const CardsWalletPage: React.FC<CardsWalletPageProps> = ({ onNavigate, re
       </div>
 
       {/* Balance KPI Row */}
-      <div className="grid sm:grid-cols-3 gap-4">
-        <div className="nile-card p-5 border-s-4 border-s-nile-600">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="nile-card p-5 border-s-4 border-s-nile-600 bg-nile-50/40">
+          <div className="text-xs font-semibold text-[#556275]">
+            {isAr ? 'الرصيد الكلي (البطاقات + المحفظة)' : 'Total Available Balance'}
+          </div>
+          <div
+            data-testid="cards-total-combined-balance"
+            className="tabular-num text-2xl sm:text-3xl font-extrabold text-[#0A1628] mt-1.5"
+          >
+            {formatMoney(fromPiasters(computeTotalBalancePiasters(wallet?.available_balance, cards)))}{' '}
+            <span className="text-xs font-semibold text-[#667085]">EGP</span>
+          </div>
+        </div>
+        <div className="nile-card p-5">
+          <div className="text-xs font-semibold text-[#556275]">
+            {isAr ? 'أرصدة البطاقات المجمعة' : `Linked Cards (${cards.length})`}
+          </div>
+          <div
+            data-testid="cards-only-total-balance"
+            className="tabular-num text-2xl sm:text-3xl font-extrabold text-nile-700 mt-1.5"
+          >
+            {formatMoney(fromPiasters(sumCardsBalancePiasters(cards)))}{' '}
+            <span className="text-xs font-semibold text-[#667085]">EGP</span>
+          </div>
+        </div>
+        <div className="nile-card p-5">
           <div className="text-xs font-semibold text-[#556275]">{t.customer.availableBalance}</div>
-          <div className="tabular-num text-3xl font-extrabold text-[#0A1628] mt-1.5">
+          <div className="tabular-num text-2xl sm:text-3xl font-extrabold text-[#0A1628] mt-1.5">
             {formatMoney(wallet?.available_balance)}{' '}
             <span className="text-xs font-semibold text-[#667085]">EGP</span>
           </div>
         </div>
         <div className="nile-card p-5 border-s-4 border-s-brass-500">
           <div className="text-xs font-semibold text-[#556275]">{t.customer.heldBalance}</div>
-          <div className="tabular-num text-3xl font-extrabold text-[#9A6E09] mt-1.5">
+          <div className="tabular-num text-2xl sm:text-3xl font-extrabold text-[#9A6E09] mt-1.5">
             {formatMoney(wallet?.held_balance)}{' '}
             <span className="text-xs font-semibold text-[#667085]">EGP</span>
-          </div>
-        </div>
-        <div className="nile-card p-5">
-          <div className="text-xs font-semibold text-[#556275]">
-            {isAr ? 'البطاقات المحفوظة' : 'Saved Payment Cards'}
-          </div>
-          <div className="tabular-num text-3xl font-extrabold text-[#0A1628] mt-1.5">
-            {cards.length}{' '}
-            <span className="text-xs font-semibold text-[#667085]">
-              {isAr ? 'بطاقة' : cards.length === 1 ? 'card' : 'cards'}
-            </span>
           </div>
         </div>
       </div>
@@ -329,13 +382,23 @@ export const CardsWalletPage: React.FC<CardsWalletPageProps> = ({ onNavigate, re
                         expiry={c.expiry}
                         theme={c.theme}
                         nickname={c.nickname}
+                        balancePiasters={c.balancePiasters}
                         isDefault={c.isDefault}
                         selected={isSel}
                       />
                     </button>
-                    <div className="flex items-center justify-between px-1 text-[11px]">
+                    <div className="flex items-center justify-between px-1 text-[11px] gap-2">
                       <span className="font-semibold text-[#556275] truncate">{c.nickname}</span>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          data-testid={`reload-card-${c.last4}`}
+                          onClick={() => handleReloadCard(c)}
+                          className="inline-flex items-center gap-0.5 font-semibold text-nile-700 hover:underline tabular-num"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>1,000 EGP</span>
+                        </button>
                         {!c.isDefault && (
                           <button
                             type="button"
@@ -409,13 +472,13 @@ export const CardsWalletPage: React.FC<CardsWalletPageProps> = ({ onNavigate, re
         >
           <div>
             <h2 className="text-base font-bold text-[#0A1628]">
-              {isAr ? 'شحن المحفظة بالبطاقة' : 'Instant Card Top-Up'}
+              {isAr ? 'تحويل من البطاقة إلى المحفظة' : 'Transfer Card → PayLink Wallet'}
             </h2>
             <p className="text-xs text-[#667085] mt-0.5">
               {selectedCard
                 ? isAr
-                  ? `البطاقة المختارة: ${selectedCard.brand} •••• ${selectedCard.last4}`
-                  : `Funding from: ${selectedCard.brand} •••• ${selectedCard.last4} (${selectedCard.nickname})`
+                  ? `البطاقة: ${selectedCard.brand} •••• ${selectedCard.last4} — الرصيد المتاح بالبطاقة: ${formatMoney(fromPiasters(selectedCard.balancePiasters))} ج.م`
+                  : `Source: ${selectedCard.brand} •••• ${selectedCard.last4} · Card Balance: ${formatMoney(fromPiasters(selectedCard.balancePiasters))} EGP`
                 : isAr
                   ? 'يمكنك الشحن مباشرة أو إضافة بطاقة أولاً.'
                   : 'Select a saved card on the left, or fund directly via SIMULATED_CARD.'}

@@ -28,11 +28,13 @@ import { AccountStatusBadge, KycBadge } from '../components/StatusBadges';
 import {
   computeDailyUsedEgp,
   formatMoney,
+  fromPiasters,
   getInitials,
   getSavedCards,
   saveCards,
   SavedCard,
   subscribeSavedCards,
+  sumCardsBalancePiasters,
 } from '../components/uiHelpers';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
@@ -406,9 +408,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
                 </div>
                 <p className="text-xs text-[#667085] mt-0.5">
                   {isAr
-                    ? 'أي بطاقة تضيفها هنا تظهر فوراً للاستدعاء السريع عند دفع الفواتير بدون إعادة كتابة بياناتها.'
-                    : 'Cards saved here are immediately recalled in Pay Bills and Wallet & Cards — no need to re-type details.'}
+                    ? 'لكل بطاقة رصيدها الخاص، وتظهر فوراً في الدفع والرصيد الكلي بدون إعادة إدخال.'
+                    : 'Each linked card holds its own balance and sums into your Total Balance for direct one-click bill settlement.'}
                 </p>
+                {savedCards.length > 0 && (
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-nile-50 border border-nile-200 px-2.5 py-0.5 text-[11px] font-bold text-nile-800 tabular-num">
+                    <span>{isAr ? 'مجموع أرصدة البطاقات:' : 'Total Cards Balance:'}</span>
+                    <span>
+                      {formatMoney(fromPiasters(sumCardsBalancePiasters(savedCards)))} {t.common.egp}
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -477,7 +487,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5 text-[11px] shrink-0">
+                    <div className="flex items-center gap-3 text-[11px] shrink-0">
+                      <span
+                        data-testid={`profile-card-balance-${c.last4}`}
+                        className="rounded-lg bg-nile-50 border border-nile-200 px-2.5 py-1 text-xs font-extrabold text-nile-800 tabular-num"
+                      >
+                        {formatMoney(fromPiasters(c.balancePiasters))} EGP
+                      </span>
                       {!c.isDefault && (
                         <button
                           type="button"

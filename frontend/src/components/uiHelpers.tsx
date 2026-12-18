@@ -159,6 +159,16 @@ export const CARD_GRADIENTS: Record<CardTheme, string> = {
 
 export const CARDS_UPDATED_EVENT = 'paylink:cards-updated';
 
+export const DEFAULT_CARD_OPENING_BALANCES_PIASTERS: Record<CardBrand, number> = {
+  MEEZA: 250000, // 2,500.00 EGP
+  VISA: 500000, // 5,000.00 EGP
+  MASTERCARD: 150000, // 1,500.00 EGP
+};
+
+export function defaultOpeningBalanceForBrand(brand: CardBrand): number {
+  return DEFAULT_CARD_OPENING_BALANCES_PIASTERS[brand] ?? 250000;
+}
+
 export interface SavedCard {
   id: string;
   brand: CardBrand;
@@ -169,6 +179,8 @@ export interface SavedCard {
   theme: CardTheme;
   isDefault: boolean;
   addedAt: string;
+  /** Per-card sandbox balance in exact integer piasters (zero floats). */
+  balancePiasters: number;
 }
 
 export function detectCardBrand(digits: string): CardBrand {
@@ -198,7 +210,41 @@ export function luhnCheck(numStr: string): boolean {
 export function getSavedCards(userId: string): SavedCard[] {
   try {
     const raw = localStorage.getItem(`paylink_cards_${userId}`);
-    return raw ? (JSON.parse(raw) as SavedCard[]) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Array<Partial<SavedCard> & Record<string, unknown>>;
+    if (!Array.isArray(parsed)) return [];
+    let migrated = false;
+    const normalized: SavedCard[] = parsed.map((c) => {
+      const brand: CardBrand =
+        c.brand === 'VISA' || c.brand === 'MASTERCARD' || c.brand === 'MEEZA' ? c.brand : 'MEEZA';
+      const hasValidBal =
+        typeof c.balancePiasters === 'number' &&
+        Number.isFinite(c.balancePiasters) &&
+        c.balancePiasters >= 0;
+      const balancePiasters = hasValidBal
+        ? Math.round(c.balancePiasters as number)
+        : defaultOpeningBalanceForBrand(brand);
+      if (!hasValidBal) migrated = true;
+      return {
+        id: String(c.id ?? ''),
+        brand,
+        last4: String(c.last4 ?? '0000'),
+        holderName: String(c.holderName ?? 'PAYLINK MEMBER'),
+        expiry: String(c.expiry ?? '08/29'),
+        nickname: String(c.nickname ?? `${brand} Card`),
+        theme:
+          c.theme === 'emerald' || c.theme === 'obsidian' || c.theme === 'brass'
+            ? c.theme
+            : 'emerald',
+        isDefault: Boolean(c.isDefault),
+        addedAt: String(c.addedAt ?? new Date().toISOString()),
+        balancePiasters,
+      };
+    });
+    if (migrated) {
+      localStorage.setItem(`paylink_cards_${userId}`, JSON.stringify(normalized));
+    }
+    return normalized;
   } catch {
     return [];
   }
@@ -207,6 +253,89 @@ export function getSavedCards(userId: string): SavedCard[] {
 export function saveCards(userId: string, cards: SavedCard[]): void {
   localStorage.setItem(`paylink_cards_${userId}`, JSON.stringify(cards));
   window.dispatchEvent(new CustomEvent(CARDS_UPDATED_EVENT, { detail: { userId } }));
+}
+
+export function sumCardsBalancePiasters(cards: SavedCard[]): number {
+  return cards.reduce((sum, c) => sum + Math.max(0, Math.round(c.balancePiasters || 0)), 0);
+}
+
+export function computeTotalBalancePiasters(
+  walletAvailableBalance: string | number | undefined,
+  cards: SavedCard[]
+): number {
+  return Math.max(0, toPiasters(walletAvailableBalance)) + sumCardsBalancePiasters(cards);
+}
+
+function readAppliedCardTxKeys(userId: string): string[] {
+  try {
+    const raw = localStorage.getItem(`paylink_card_tx_${userId}`);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordAppliedCardTxKey(userId: string, txKey: string): void {
+  const keys = readAppliedCardTxKeys(userId);
+  if (keys.includes(txKey)) return;
+  const next = [...keys.slice(-249), txKey];
+  localStorage.setItem(`paylink_card_tx_${userId}`, JSON.stringify(next));
+}
+
+export function debitCardBalance(
+  userId: string,
+  cardId: string,
+  amountPiasters: number,
+  txKey?: string
+): { ok: boolean; reason?: 'NOT_FOUND' | 'INSUFFICIENT_FUNDS'; cards: SavedCard[]; debited: boolean } {
+  const cards = getSavedCards(userId);
+  const idx = cards.findIndex((c) => c.id === cardId);
+  if (idx < 0) return { ok: false, reason: 'NOT_FOUND', cards, debited: false };
+
+  const cleanAmount = Math.max(0, Math.round(amountPiasters));
+  if (txKey && readAppliedCardTxKeys(userId).includes(txKey)) {
+    return { ok: true, cards, debited: false };
+  }
+  if (cleanAmount <= 0) {
+    return { ok: true, cards, debited: false };
+  }
+  if (cards[idx].balancePiasters < cleanAmount) {
+    return { ok: false, reason: 'INSUFFICIENT_FUNDS', cards, debited: false };
+  }
+
+  const next = cards.map((c, i) =>
+    i === idx ? { ...c, balancePiasters: c.balancePiasters - cleanAmount } : c
+  );
+  if (txKey) recordAppliedCardTxKey(userId, txKey);
+  saveCards(userId, next);
+  return { ok: true, cards: next, debited: true };
+}
+
+export function creditCardBalance(
+  userId: string,
+  cardId: string,
+  amountPiasters: number,
+  txKey?: string
+): { ok: boolean; cards: SavedCard[]; credited: boolean } {
+  const cards = getSavedCards(userId);
+  const idx = cards.findIndex((c) => c.id === cardId);
+  if (idx < 0) return { ok: false, cards, credited: false };
+
+  const cleanAmount = Math.max(0, Math.round(amountPiasters));
+  if (txKey && readAppliedCardTxKeys(userId).includes(txKey)) {
+    return { ok: true, cards, credited: false };
+  }
+  if (cleanAmount <= 0) {
+    return { ok: true, cards, credited: false };
+  }
+
+  const next = cards.map((c, i) =>
+    i === idx ? { ...c, balancePiasters: c.balancePiasters + cleanAmount } : c
+  );
+  if (txKey) recordAppliedCardTxKey(userId, txKey);
+  saveCards(userId, next);
+  return { ok: true, cards: next, credited: true };
 }
 
 export function subscribeSavedCards(onChange: () => void): () => void {

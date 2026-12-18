@@ -34,6 +34,8 @@ import {
   billerDefaultInput,
   billerFeeHint,
   billerIcon,
+  computeTotalBalancePiasters,
+  debitCardBalance,
   estimateServiceFeePiasters,
   formatFieldLabel,
   formatMoney,
@@ -44,6 +46,7 @@ import {
   saveMeters,
   SavedMeter,
   subscribeSavedCards,
+  sumCardsBalancePiasters,
   toPiasters,
 } from '../components/uiHelpers';
 import { useAuth } from '../context/AuthContext';
@@ -72,7 +75,7 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
   const [savedCards, setSavedCards] = useState<SavedCard[]>([]);
   const [fundingSource, setFundingSource] = useState<'WALLET' | 'CARD'>('WALLET');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
-  const [cardFundMode, setCardFundMode] = useState<'shortfall' | 'full'>('shortfall');
+  const [cardFundMode, setCardFundMode] = useState<'shortfall' | 'full'>('full');
   const [addCardOpen, setAddCardOpen] = useState(false);
   const [fundingNote, setFundingNote] = useState<string | null>(null);
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
@@ -310,25 +313,38 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
           }
         }
         const chargeStr = fromPiasters(effectiveCardChargePiasters);
+        if (selectedCard.balancePiasters < effectiveCardChargePiasters) {
+          setError(
+            isAr
+              ? `رصيد البطاقة •••• ${selectedCard.last4} (${formatMoney(fromPiasters(selectedCard.balancePiasters))} ج.م) غير كافٍ لسداد ${chargeStr} ج.م. اختر بطاقة أخرى أو قم بتزويد رصيدها.`
+              : `Insufficient balance on card •••• ${selectedCard.last4} (${formatMoney(fromPiasters(selectedCard.balancePiasters))} EGP) to pay ${chargeStr} EGP.`
+          );
+          return;
+        }
         const cardLabel = `${selectedCard.brand} •••• ${selectedCard.last4}`;
+        const topUpKey = `${idemKey}-TOPUP-${effectiveCardChargePiasters}`;
         setStatusLabel(
           isAr
-            ? `الخطوة 1/2: شحن ${chargeStr} ج.م من بطاقة ${cardLabel} إلى المحفظة...`
-            : `Step 1/2: Crediting ${chargeStr} EGP from ${cardLabel} to wallet...`
+            ? `خصم ${chargeStr} ج.م من بطاقة ${cardLabel}...`
+            : `Debiting ${chargeStr} EGP from ${cardLabel}...`
         );
-        await api.topUpWallet(
+        const { status: topUpStatus } = await api.topUpWallet(
           session.accessToken,
           session.walletId,
           chargeStr,
           'SIMULATED_CARD',
-          `${idemKey}-TOPUP-${effectiveCardChargePiasters}`
+          topUpKey
         );
+        if (topUpStatus === 201) {
+          debitCardBalance(session.userId, selectedCard.id, effectiveCardChargePiasters, topUpKey);
+          syncCards();
+        }
         toppedUpAmountStr = chargeStr;
         toppedUpCardLabel = cardLabel;
         setStatusLabel(
           isAr
-            ? `الخطوة 2/2: سداد الفاتورة لدى ${selectedBiller.code}...`
-            : `Step 2/2: Settling bill with ${selectedBiller.code}...`
+            ? `تسوية الفاتورة لدى ${selectedBiller.code}...`
+            : `Settling bill with ${selectedBiller.code}...`
         );
       }
 
@@ -344,11 +360,19 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
       );
       setReceipt(data);
       if (toppedUpAmountStr && toppedUpCardLabel) {
-        setFundingNote(
-          isAr
-            ? `تم تمويل المحفظة بمبلغ ${toppedUpAmountStr} ج.م من بطاقتك المحفوظة (${toppedUpCardLabel}) ثم سداد الفاتورة بقيد ذري.`
-            : `Funded ${toppedUpAmountStr} EGP from your saved card (${toppedUpCardLabel}) into your wallet ledger before atomic settlement.`
-        );
+        if (data.status === 'Refunded' || data.status === 'Failed') {
+          setFundingNote(
+            isAr
+              ? `تم خصم ${toppedUpAmountStr} ج.م من بطاقتك (${toppedUpCardLabel})، وبسبب رفض المفوتر تم استرداد المبلغ تلقائياً إلى رصيد محفظة PayLink (الرصيد الكلي محفوظ بالكامل).`
+              : `Debited ${toppedUpAmountStr} EGP from ${toppedUpCardLabel}; on biller refusal the funds were automatically refunded to your PayLink Wallet (Total Balance preserved).`
+          );
+        } else {
+          setFundingNote(
+            isAr
+              ? `تم خصم ${toppedUpAmountStr} ج.م مباشرة من بطاقتك (${toppedUpCardLabel}) وتحديث رصيد البطاقة والرصيد الكلي بنجاح.`
+              : `Debited ${toppedUpAmountStr} EGP directly from your saved card (${toppedUpCardLabel}) — card balance and Total Balance updated.`
+          );
+        }
       }
       if (mode === 'replay') {
         setReplayNotice(t.customer.replaySuccess);
@@ -370,8 +394,8 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
         } else if (toppedUpAmountStr) {
           setError(
             isAr
-              ? `تم إيداع ${toppedUpAmountStr} ج.م بنجاح في رصيد محفظتك (المبلغ محفوظ ولن يُخصم مرتين). رد السيرفر على الفاتورة — ${err.code}: ${err.message}`
-              : `Your ${toppedUpAmountStr} EGP card top-up succeeded and is safely in your PayLink Wallet (switched source to Wallet to prevent double charge). Bill response — ${err.code}: ${err.message}`
+              ? `تم خصم ${toppedUpAmountStr} ج.م من البطاقة وحُفظ المبلغ بأمان في رصيد محفظتك لأن تسوية الفاتورة لم تكتمل (الرصيد الكلي محفوظ ولن يُخصم مرتين). رد السيرفر — ${err.code}: ${err.message}`
+              : `Charged ${toppedUpAmountStr} EGP from card into your PayLink Wallet because settlement did not finish (Total Balance preserved; switched to Wallet to prevent double charge). Bill response — ${err.code}: ${err.message}`
           );
         } else {
           setError(`${err.code}: ${err.message}`);
@@ -685,10 +709,22 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
               className="rounded-xl border border-[#E4E8EE] bg-[#FAFBFD] p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#0A1628] inline-flex items-center gap-1.5">
-                  <CreditCard className="h-3.5 w-3.5 text-nile-600" />
-                  <span>{isAr ? 'مصدر الدفع (المحفظة أو بطاقة محفوظة)' : 'Payment Funding Source'}</span>
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-[#0A1628] inline-flex items-center gap-1.5">
+                    <CreditCard className="h-3.5 w-3.5 text-nile-600" />
+                    <span>{isAr ? 'مصدر الدفع (البطاقة أو المحفظة)' : 'Payment Funding Source'}</span>
+                  </span>
+                  <span
+                    data-testid="pay-total-combined-balance"
+                    className="rounded-full bg-nile-50 border border-nile-200 px-2.5 py-0.5 text-[10px] font-bold text-nile-800 tabular-num"
+                  >
+                    {isAr ? 'الرصيد الكلي:' : 'Total:'}{' '}
+                    {formatMoney(
+                      fromPiasters(computeTotalBalancePiasters(wallet?.available_balance, savedCards))
+                    )}{' '}
+                    EGP
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setAddCardOpen(true)}
@@ -755,20 +791,20 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
                   <CreditCard className="h-4 w-4 text-brass-600 shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[#0A1628]">
-                      {isAr ? 'بطاقة بنكية محفوظة' : 'Saved Card (Top-Up & Pay)'}
+                      {isAr ? 'بطاقة بنكية محفوظة (خصم مباشر)' : 'Saved Card (Direct Debit)'}
                     </div>
-                    <div className="text-[11px] text-[#556275] mt-0.5 truncate">
+                    <div className="text-[11px] text-[#556275] mt-0.5 truncate tabular-num">
                       {selectedCard
-                        ? `${selectedCard.brand} •••• ${selectedCard.last4}`
+                        ? `${selectedCard.brand} •••• ${selectedCard.last4} · ${formatMoney(fromPiasters(selectedCard.balancePiasters))} EGP`
                         : isAr
                           ? 'اضغط لإضافة بطاقة'
                           : 'Click to link a card'}
                     </div>
-                    <div className="text-[10px] font-semibold text-[#667085] mt-0.5">
+                    <div className="text-[10px] font-semibold text-nile-700 mt-0.5 tabular-num">
                       {savedCards.length > 0
                         ? isAr
-                          ? `${savedCards.length} بطاقة جاهزة بدون إعادة إدخال`
-                          : `${savedCards.length} saved — no re-typing`
+                          ? `${savedCards.length} بطاقة · المجموع ${formatMoney(fromPiasters(sumCardsBalancePiasters(savedCards)))} ج.م`
+                          : `${savedCards.length} saved · ${formatMoney(fromPiasters(sumCardsBalancePiasters(savedCards)))} EGP total`
                         : isAr
                           ? 'ميزة / فيزا / ماستركارد'
                           : 'Meeza · Visa · Mastercard'}
@@ -801,6 +837,7 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
                   <div className="grid sm:grid-cols-2 gap-2">
                     {savedCards.map((c) => {
                       const active = c.id === selectedCardId;
+                      const lowFunds = totalPiasters > 0 && c.balancePiasters < effectiveCardChargePiasters && active;
                       return (
                         <button
                           key={c.id}
@@ -809,7 +846,9 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
                           onClick={() => setSelectedCardId(c.id)}
                           className={`rounded-lg border px-3 py-2 text-start flex items-center justify-between gap-2 transition-colors ${
                             active
-                              ? 'border-nile-600 bg-white ring-1 ring-nile-600/30'
+                              ? lowFunds
+                                ? 'border-[#F04438] bg-[#FEF3F2] ring-1 ring-[#F04438]/30'
+                                : 'border-nile-600 bg-white ring-1 ring-nile-600/30'
                               : 'border-[#E4E8EE] bg-white hover:border-[#BCC7D6]'
                           }`}
                         >
@@ -819,12 +858,24 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
                               <div className="text-[11px] font-bold text-[#0A1628] truncate">
                                 {c.nickname}
                               </div>
-                              <div className="font-mono text-[10px] text-[#556275] tabular-num" dir="ltr">
+                              <div className="font-mono text-[10px] text-[#556275] tabular-num whitespace-nowrap" dir="ltr">
                                 •••• {c.last4} · {c.expiry}
                               </div>
                             </div>
                           </div>
-                          {active && <CheckCircle2 className="h-4 w-4 text-nile-600 shrink-0" />}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              data-testid={`pay-card-balance-${c.last4}`}
+                              className={`text-[11px] font-extrabold tabular-num ${
+                                totalPiasters > 0 && c.balancePiasters < totalPiasters
+                                  ? 'text-[#B42318]'
+                                  : 'text-nile-700'
+                              }`}
+                            >
+                              {formatMoney(fromPiasters(c.balancePiasters))} EGP
+                            </span>
+                            {active && <CheckCircle2 className="h-4 w-4 text-nile-600 shrink-0" />}
+                          </div>
                         </button>
                       );
                     })}
@@ -864,24 +915,34 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
                   )}
 
                   {selectedCard && totalPiasters > 0 && (
-                    <div className="rounded-lg border border-nile-200 bg-nile-50/70 px-3 py-2 text-[11px] text-nile-900 space-y-0.5 tabular-num">
+                    <div
+                      className={`rounded-lg border px-3 py-2 text-[11px] space-y-0.5 tabular-num ${
+                        selectedCard.balancePiasters < effectiveCardChargePiasters
+                          ? 'border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]'
+                          : 'border-nile-200 bg-nile-50/70 text-nile-900'
+                      }`}
+                    >
                       <div className="font-semibold">
-                        {walletUsedWithCardPiasters > 0
+                        {selectedCard.balancePiasters < effectiveCardChargePiasters
                           ? isAr
-                            ? `المحفظة: ${fromPiasters(walletUsedWithCardPiasters)} ج.م + البطاقة (${selectedCard.brand} •••• ${selectedCard.last4}): ${fromPiasters(effectiveCardChargePiasters)} ج.م = ${fromPiasters(totalPiasters)} ج.م`
-                            : `Wallet ${fromPiasters(walletUsedWithCardPiasters)} EGP + ${selectedCard.brand} •••• ${selectedCard.last4}: ${fromPiasters(effectiveCardChargePiasters)} EGP = ${fromPiasters(totalPiasters)} EGP`
-                          : isAr
-                            ? `سيتم شحن ${fromPiasters(effectiveCardChargePiasters)} ج.م من ${selectedCard.brand} •••• ${selectedCard.last4} ثم سداد الفاتورة تلقائياً.`
-                            : `Will credit ${fromPiasters(effectiveCardChargePiasters)} EGP from ${selectedCard.brand} •••• ${selectedCard.last4} to wallet ledger, then settle atomically.`}
+                            ? `رصيد البطاقة •••• ${selectedCard.last4} غير كافٍ: المتاح ${formatMoney(fromPiasters(selectedCard.balancePiasters))} ج.م والمطلوب ${fromPiasters(effectiveCardChargePiasters)} ج.م.`
+                            : `Insufficient card balance on •••• ${selectedCard.last4}: ${formatMoney(fromPiasters(selectedCard.balancePiasters))} EGP available, ${fromPiasters(effectiveCardChargePiasters)} EGP required.`
+                          : walletUsedWithCardPiasters > 0
+                            ? isAr
+                              ? `خصم ${fromPiasters(walletUsedWithCardPiasters)} ج.م من المحفظة + خصم ${fromPiasters(effectiveCardChargePiasters)} ج.م من بطاقة ${selectedCard.brand} •••• ${selectedCard.last4} (المتبقي بالبطاقة: ${formatMoney(fromPiasters(selectedCard.balancePiasters - effectiveCardChargePiasters))} ج.م).`
+                              : `Wallet ${fromPiasters(walletUsedWithCardPiasters)} EGP + Card Debit ${fromPiasters(effectiveCardChargePiasters)} EGP from ${selectedCard.brand} •••• ${selectedCard.last4} (${formatMoney(fromPiasters(selectedCard.balancePiasters - effectiveCardChargePiasters))} EGP left on card).`
+                            : isAr
+                              ? `سيتم خصم ${fromPiasters(effectiveCardChargePiasters)} ج.م مباشرة من رصيد بطاقة ${selectedCard.brand} •••• ${selectedCard.last4} ومن الرصيد الكلي (المتبقي بالبطاقة: ${formatMoney(fromPiasters(selectedCard.balancePiasters - effectiveCardChargePiasters))} ج.م).`
+                              : `Will debit ${fromPiasters(effectiveCardChargePiasters)} EGP directly from ${selectedCard.brand} •••• ${selectedCard.last4} and Total Balance (remaining on card: ${formatMoney(fromPiasters(selectedCard.balancePiasters - effectiveCardChargePiasters))} EGP).`}
                       </div>
-                      <div className="text-[10px] text-nile-800 opacity-85">
+                      <div className="text-[10px] opacity-85">
                         {quoteMatchesAmount
                           ? isAr
                             ? 'المبلغ مطابق تماماً للاستعلام المباشر من الخادم.'
                             : 'Matches live server-authoritative quote exactly.'
                           : isAr
-                            ? `يشمل رسوماً تقديرية (${fromPiasters(feePiasters)} ج.م) — أي فرق يبقى بأمان في محفظتك.`
-                            : `Includes estimated fee (${fromPiasters(feePiasters)} EGP) — server is authoritative; any excess stays safely in your wallet.`}
+                            ? `يشمل رسوماً تقديرية (${fromPiasters(feePiasters)} ج.م) — أي فائض يُحفظ في محفظتك.`
+                            : `Includes estimated fee (${fromPiasters(feePiasters)} EGP) — server is authoritative; any excess stays in wallet.`}
                       </div>
                     </div>
                   )}
@@ -959,8 +1020,8 @@ export const PayBillsPage: React.FC<PayBillsPageProps> = ({
               <span>
                 {fundingSource === 'CARD' && selectedCard && effectiveCardChargePiasters > 0
                   ? isAr
-                    ? `شحن ${fromPiasters(effectiveCardChargePiasters)} ج.م ودفع بـ •••• ${selectedCard.last4}`
-                    : `Top Up ${fromPiasters(effectiveCardChargePiasters)} & Pay (•••• ${selectedCard.last4})`
+                    ? `دفع ${fromPiasters(effectiveCardChargePiasters)} ج.م ببطاقة •••• ${selectedCard.last4}`
+                    : `Pay ${fromPiasters(effectiveCardChargePiasters)} EGP (•••• ${selectedCard.last4})`
                   : t.customer.payNowBtn}
               </span>
             </button>
