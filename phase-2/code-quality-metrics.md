@@ -10,7 +10,7 @@
 
 | Quality Dimension | Tool | Measured Result | Target / Gate | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Domain Unit Coverage** | `pytest-cov` (`tests/unit/` — 82) | **90.03%** (`840 / 933` stmts) | `>= 70%` gate (`>= 85%` stretch) | **PASS** |
+| **Domain Unit Coverage** | `pytest-cov` (`tests/unit/` — 82) | **90.14%** (`841 / 933` stmts, CI Run `50303573588`) | `>= 70%` gate (`>= 85%` stretch) | **PASS** |
 | **Full Backend Coverage (`src/`)** | `pytest-cov` (`tests/` baseline 233) | **89.85%** (`2,770 / 3,083` stmts) *(+6 tests added on `seed.py` & `patterns.py`)* | `>= 85%` NFR-6 stretch | **PASS** |
 | **Automated Test Count** | `pytest` + Newman (CI) | **289 tests** (239 pytest + 50 Newman) | `>= 250` | **PASS** |
 | **Avg. Cyclomatic Complexity** | `radon cc src/ -a` | **A (2.66)** across 453 blocks (**0 D/E/F**) | Grade A (`1–5`) | **PASS** |

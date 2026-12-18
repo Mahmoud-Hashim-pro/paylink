@@ -62,7 +62,7 @@ pytest tests/api/ tests/integration/ tests/security_perf/ -v
 newman run postman/paylink_e2e_collection.json -e postman/paylink_ci_environment.json
 ```
 
-> Latest verified metrics (**90.03%** domain coverage, **89.85%+** full `src/` coverage, average cyclomatic complexity **`A (2.66)`** across 453 blocks with **0** Grade `D/E/F` blocks, **81/84** files Grade `A` maintainability, `0` Ruff/Bandit issues): see [`phase-2/code-quality-metrics.md`](phase-2/code-quality-metrics.md).
+> Latest verified metrics (**90.14%** domain coverage in CI Run `50303573588`, **89.85%+** full `src/` coverage, average cyclomatic complexity **`A (2.66)`** across 453 blocks with **0** Grade `D/E/F` blocks, **81/84** files Grade `A` maintainability, `0` Ruff/Bandit issues): see [`phase-2/code-quality-metrics.md`](phase-2/code-quality-metrics.md).
 
 ---
 
