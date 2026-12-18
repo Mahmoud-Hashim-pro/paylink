@@ -37,12 +37,15 @@ import {
   billerIcon,
   cleanDisplayName,
   computeDailyUsedEgp,
+  computeTotalBalancePiasters,
   formatMoney,
+  fromPiasters,
   getSavedCards,
   getSavedMeters,
   SavedCard,
   SavedMeter,
   subscribeSavedCards,
+  sumCardsBalancePiasters,
 } from '../components/uiHelpers';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
@@ -211,16 +214,40 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             <div>
               <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#9BF0D0]">
                 <Wallet className="h-3.5 w-3.5" />
-                <span>{isAr ? 'الرصيد المتاح (دفتر محاسبي)' : 'Available EGP Balance'}</span>
+                <span>
+                  {isAr
+                    ? 'الرصيد الكلي المتاح (البطاقات + المحفظة)'
+                    : 'Total Available Balance (Cards + Wallet)'}
+                </span>
               </div>
               <div className="mt-2.5 flex items-baseline gap-2.5">
                 <span
-                  data-testid="wallet-available-balance"
+                  data-testid="total-combined-balance"
                   className="tabular-num text-4xl sm:text-5xl font-extrabold tracking-tight text-white"
                 >
-                  {formatMoney(wallet?.available_balance)}
+                  {formatMoney(
+                    fromPiasters(
+                      computeTotalBalancePiasters(wallet?.available_balance, savedCards)
+                    )
+                  )}
                 </span>
                 <span className="text-sm font-bold text-[#9BF0D0]">{t.common.egp}</span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#C7D3E3] tabular-num">
+                <span>
+                  {isAr ? 'بطاقاتك المربوطة' : 'Linked Cards'} ({savedCards.length}):{' '}
+                  <strong data-testid="cards-total-balance" className="text-white">
+                    {formatMoney(fromPiasters(sumCardsBalancePiasters(savedCards)))} {t.common.egp}
+                  </strong>
+                </span>
+                <span className="text-white/30">·</span>
+                <span>
+                  {isAr ? 'محفظة PayLink:' : 'PayLink Wallet:'}{' '}
+                  <strong data-testid="wallet-available-balance" className="text-[#7CE5BE]">
+                    {formatMoney(wallet?.available_balance)}
+                  </strong>{' '}
+                  <span className="text-[#7CE5BE]">{t.common.egp}</span>
+                </span>
               </div>
             </div>
             <span className="rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-mono text-[#E8BD4B]">
@@ -255,19 +282,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
             <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
               <div className="text-[11px] text-[#B5C1D2]">
-                {isAr ? 'البطاقات المحفوظة' : 'Saved Cards'}
+                {isAr ? 'أرصدة البطاقات' : 'Saved Cards'}
               </div>
               <div className="tabular-num text-base font-bold text-white mt-1 flex items-center gap-1.5 flex-wrap">
                 <span>
                   {savedCards.length > 0
-                    ? `•••• ${(savedCards.find((c) => c.isDefault) ?? savedCards[0]).last4}`
-                    : '0'}
+                    ? `${formatMoney(fromPiasters(sumCardsBalancePiasters(savedCards)))} EGP`
+                    : '0.00 EGP'}
                 </span>
-                {savedCards.length > 1 && (
-                  <span className="text-[10px] font-semibold text-[#B5C1D2]">
-                    +{savedCards.length - 1}
-                  </span>
-                )}
                 <button
                   type="button"
                   onClick={() => onNavigate('cards')}
@@ -282,6 +304,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                       : '+ Add →'}
                 </button>
               </div>
+              {savedCards.length > 0 && (
+                <div className="text-[10px] text-[#B5C1D2] truncate mt-0.5 tabular-num">
+                  {savedCards
+                    .slice(0, 2)
+                    .map((c) => `•••• ${c.last4}`)
+                    .join(' · ')}
+                  {savedCards.length > 2 ? ` +${savedCards.length - 2}` : ''}
+                </div>
+              )}
             </div>
           </div>
         </div>

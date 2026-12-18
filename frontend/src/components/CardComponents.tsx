@@ -4,11 +4,15 @@ import {
   CARD_GRADIENTS,
   CardBrand,
   CardTheme,
+  defaultOpeningBalanceForBrand,
   detectCardBrand,
+  formatMoney,
+  fromPiasters,
   getSavedCards,
   luhnCheck,
   saveCards,
   SavedCard,
+  toPiasters,
 } from './uiHelpers';
 
 export const CardVisual: React.FC<{
@@ -18,6 +22,7 @@ export const CardVisual: React.FC<{
   expiry: string;
   theme: CardTheme;
   nickname?: string;
+  balancePiasters?: number;
   isDefault?: boolean;
   selected?: boolean;
   compact?: boolean;
@@ -28,6 +33,7 @@ export const CardVisual: React.FC<{
   expiry,
   theme,
   nickname,
+  balancePiasters,
   isDefault,
   selected,
   compact = false,
@@ -70,6 +76,18 @@ export const CardVisual: React.FC<{
       >
         {numberDisplay}
       </div>
+
+      {typeof balancePiasters === 'number' && (
+        <div className="flex items-baseline justify-between gap-2 pt-0.5 border-t border-white/15">
+          <span className="text-[9px] uppercase tracking-widest text-white/65">
+            Card Balance
+          </span>
+          <span className="tabular-num text-sm font-extrabold text-[#9BF0D0]" dir="ltr">
+            {formatMoney(fromPiasters(balancePiasters))}{' '}
+            <span className="text-[10px] font-semibold text-white/80">EGP</span>
+          </span>
+        </div>
+      )}
 
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
@@ -132,6 +150,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
   const [cardExpiry, setCardExpiry] = useState('08/29');
   const [cardCvv, setCardCvv] = useState('');
   const [cardNickname, setCardNickname] = useState('');
+  const [openingBalance, setOpeningBalance] = useState('2500.00');
   const [cardTheme, setCardTheme] = useState<CardTheme>('emerald');
   const [setAsDefault, setSetAsDefault] = useState(true);
   const [cardError, setCardError] = useState<string | null>(null);
@@ -142,6 +161,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
       setCardNumber('');
       setCardCvv('');
       setCardNickname('');
+      setOpeningBalance('2500.00');
       setCardExpiry('08/29');
       setCardTheme('emerald');
       setCardHolder((defaultHolderName || '').toUpperCase());
@@ -172,14 +192,17 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
     if (kind === 'visa') {
       setCardNumber('4242 4242 4242 4242');
       setCardNickname('CIB Visa Platinum');
+      setOpeningBalance(fromPiasters(defaultOpeningBalanceForBrand('VISA')));
       setCardTheme('obsidian');
     } else if (kind === 'mc') {
       setCardNumber('5555 5555 5555 4444');
       setCardNickname('QNB Mastercard');
+      setOpeningBalance(fromPiasters(defaultOpeningBalanceForBrand('MASTERCARD')));
       setCardTheme('brass');
     } else {
       setCardNumber('5078 0300 0000 0011');
       setCardNickname('NBE Meeza Prepaid');
+      setOpeningBalance(fromPiasters(defaultOpeningBalanceForBrand('MEEZA')));
       setCardTheme('emerald');
     }
   };
@@ -208,6 +231,16 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
       setCardError(isAr ? 'رمز CVV يجب أن يكون 3 أو 4 أرقام.' : 'CVV must be 3 or 4 digits.');
       return;
     }
+    const cleanBalance = openingBalance.trim().replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(cleanBalance)) {
+      setCardError(
+        isAr
+          ? 'يرجى إدخال رصيد بطاقة صحيح (مثال: 2500.00).'
+          : 'Please enter a valid initial card balance in EGP (e.g. 2500.00).'
+      );
+      return;
+    }
+    const balancePiasters = toPiasters(cleanBalance);
     const existing = getSavedCards(userId);
     const last4 = digits.slice(-4);
     if (
@@ -233,6 +266,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
       theme: cardTheme,
       isDefault: makeDefault,
       addedAt: new Date().toISOString(),
+      balancePiasters,
     };
     const next = [
       newCard,
@@ -406,8 +440,23 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-12 gap-3 items-end">
-            <div className="sm:col-span-7">
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#344054] mb-1">
+                {isAr ? 'رصيد البطاقة الافتتاحي (ج.م)' : 'Opening Card Balance (EGP)'}
+              </label>
+              <input
+                type="text"
+                required
+                value={openingBalance}
+                onChange={(e) => setOpeningBalance(e.target.value)}
+                data-testid="card-opening-balance-input"
+                placeholder="2500.00"
+                className="nile-input tabular-num font-bold"
+                dir="ltr"
+              />
+            </div>
+            <div>
               <label className="block text-xs font-semibold text-[#344054] mb-1">
                 {isAr ? 'اسم مختصر (اختياري)' : 'Nickname (Optional)'}
               </label>
@@ -419,16 +468,17 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                 className="nile-input"
               />
             </div>
-            <label className="sm:col-span-5 inline-flex items-center gap-2 text-xs font-semibold text-[#344054] pb-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={setAsDefault}
-                onChange={(e) => setSetAsDefault(e.target.checked)}
-                className="h-4 w-4 rounded border-[#CBD4E1] accent-nile-600"
-              />
-              <span>{isAr ? 'اجعلها افتراضية' : 'Set as default'}</span>
-            </label>
           </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#344054] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={setAsDefault}
+              onChange={(e) => setSetAsDefault(e.target.checked)}
+              className="h-4 w-4 rounded border-[#CBD4E1] accent-nile-600"
+            />
+            <span>{isAr ? 'اجعلها افتراضية' : 'Set as default'}</span>
+          </label>
 
           <div className="flex gap-2 pt-1.5">
             <button
