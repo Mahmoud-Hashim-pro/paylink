@@ -228,7 +228,7 @@ jobs:
           if [ -f "postman/paylink_e2e_collection.json" ]; then
             docker compose up -d --build
             for i in $(seq 1 30); do
-              if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
+              if curl -sf http://localhost:8000/health | grep -q '"database":"connected"' && curl -sf http://localhost:3000/ | grep -qi "PayLink"; then
                 echo "Stack is healthy and seeded!"
                 break
               fi
@@ -330,8 +330,7 @@ jobs:
             docker build -t paylink-app:latest .
             docker compose up -d --remove-orphans
             for i in $(seq 1 20); do
-              if curl -sf http://localhost:8000/health | grep -q '"database":"connected"'; then
-                curl -sf http://localhost:3000/ | grep -qi "PayLink" || true
+              if curl -sf http://localhost:8000/health | grep -q '"database":"connected"' && curl -sf http://localhost:3000/ | grep -qi "PayLink"; then
                 echo "Deployment healthy!"
                 exit 0
               fi
