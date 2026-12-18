@@ -16,7 +16,7 @@ PayLink holds customers' EGP funds. Section 2.3 / FR-5 mandates that *"a balance
 | **Option C: Database-per-Module (8 Separate Postgres Instances)** | Physical storage isolation. | Eliminates ACID transactions between `payment_holds`, `ledger_entries`, and `payments`; introduces eventual-consistency double-spend windows under Hard Case #4. |
 
 ## Decision
-Use a single **PostgreSQL 16** cluster managed via **Alembic migrations** (`alembic/versions/0001_initial_17_tables_and_immutability.py`) with strict logical ownership across all **17 normalized tables**:
+Use a single **PostgreSQL 16** cluster managed via **Alembic migrations** (`alembic/versions/0001_initial_17_tables_and_immutability.py` and `0002_add_user_email.py`) with strict logical ownership across all **17 normalized tables**:
 - **`accounts_wallet` owns:** `users`, `agents`, `wallets`, `ledger_entries`, `payment_holds`, `audit_logs`
 - **`biller_catalog` owns:** `billers`, `biller_services`
 - **`fees_commissions` owns:** `fee_rules`, `system_configurations`
@@ -27,5 +27,5 @@ Use a single **PostgreSQL 16** cluster managed via **Alembic migrations** (`alem
 Database triggers (`trg_immutable_ledger_entries`, `trg_immutable_audit_logs`) block any `UPDATE` or `DELETE` at the engine level. Concurrent debits serialize via `SELECT ... FOR UPDATE` on `wallets` (plus per-wallet mutex for SQLite dev tests).
 
 ## Consequences
-- **Positive:** 0.00 EGP ledger drift verified across all 250 tests (`AT-47`, `IT-10` 100-thread race, `PT-50`), and database-enforced audit & ledger immutability (`ST-37`, `ST-38`).
+- **Positive:** 0.00 EGP ledger drift verified across all **289 automated tests** (`AT-47`, `IT-10` 100-thread race, `PT-50`), and database-enforced audit & ledger immutability (`ST-37`, `ST-38`).
 - **Trade-off:** Balance reads execute indexed `SUM(amount)` queries on `(wallet_id, ledger_bucket, created_at)`. At multi-million-row scale, periodic ledger checkpoints/materialized views can be added transparently without changing the append-only invariant.

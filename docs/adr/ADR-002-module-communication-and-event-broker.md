@@ -16,8 +16,9 @@ Section 3.4 requires building a modular monolith first and evolving at least **N
 | **Option C: Apache Kafka Cluster** | High-throughput partitioned streaming. | Requires ZooKeeper/KRaft brokers consuming >1 GB RAM; slow cold start in Docker Compose and CI pipelines; disproportionate operational complexity for PayLink. |
 
 ## Decision
-1. Keep **synchronous ACID flows** (`PayBillUseCase -> FraudEvaluationService -> AccountsWalletService`) in-process over explicit service interfaces so balance holds and state transitions commit atomically.
-2. Route **post-settlement side effects** (`PaymentCompletedEvent`, `PaymentFailedAndRefundedEvent`) through `IDomainEventBus` implemented by **`RedisStreamEventBus`** (`src/infrastructure/event_bus.py`) publishing to stream `paylink:domain_events`, consumed by the dedicated **`worker` container (`paylink-event-worker`)** running `src/infrastructure/worker.py` in `docker-compose.yml`.
+1. Keep **synchronous ACID flows** (`PaymentProcessingService -> FraudEvaluationService -> AccountsWalletService`) in-process over explicit service interfaces so balance holds and state transitions commit atomically.
+2. Route **post-settlement side effects** (`PaymentCompletedEvent`, `PaymentFailedAndRefundedEvent`) through `IDomainEventBus` implemented by **`RedisStreamEventBus`** (`src/infrastructure/event_bus.py`) publishing strictly after `db.commit()` to Redis stream `paylink:domain_events`, paired with isolated local observer dispatch (`_fallback_bus`) so persisted notification rows appear immediately in synchronous API responses without delaying or rolling back settlement on channel failure.
+3. Run the dedicated **`worker` container (`paylink-event-worker`)** (`src/infrastructure/worker.py`) in `docker-compose.yml` consuming `paylink:domain_events` via `XGROUP`/`XREADGROUP`/`XACK`, executing scheduled `+1m/+5m/+15m` `Unknown` re-queries (`run_unknown_requery_cycle`), and providing scheduled NetCo CSV settlement batch export (`run_netco_batch_export_cycle`).
 
 ## Consequences
 - **Positive:** 100% payment completion even during total SMS gateway failure (`IT-11`, `IT-12`, `IT-13`), plus independent worker scaling in Docker Compose (`docker compose up --scale worker=3`).

@@ -19,5 +19,5 @@ PayLink processes real-time Egyptian utility bill payments and manages customer 
 Adopt a **4-Layer Hexagonal Clean Architecture Modular Monolith** structured into **8 bounded modules** under `src/modules/<module_name>/` (`domain/`, `ports/`, `application/`, `infrastructure/`), enforced automatically by `IT-50` (AST import audit proving zero `fastapi`/`sqlalchemy`/`httpx`/`redis` imports in any `domain/` package).
 
 ## Consequences
-- **Positive:** Domain unit tests (`UT-01..UT-50` + ElectroCo v2 TDD) execute in `<0.6s` with `>= 77%` coverage; ElectroCo API v2 was absorbed with **0 lines changed** outside `biller_integration` and configuration (PR #5).
+- **Positive:** Pure domain unit tests (`UT-01..UT-50` + ElectroCo v2 TDD + pattern & DIP tests — `82` tests total) execute in `0.38s` with `90.14%` domain coverage (`933` stmts, CI Run `50303573588`); ElectroCo API v2 was absorbed with **0 lines changed** outside `biller_integration` and configuration (`PR #5`).
 - **Trade-off:** Cross-module scalability is initially bounded by vertical scaling of the FastAPI container, mitigated by evolving `notifications` and `reconciliation` onto Redis Streams workers (ADR-002).

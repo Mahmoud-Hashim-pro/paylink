@@ -15,9 +15,9 @@ This folder groups every Phase 2 report, analysis, quality scorecard, and defens
 | **5** | ElectroCo API v2 change request (file-level containment proof) | [`electroco-v2-change-request-report.md`](./electroco-v2-change-request-report.md) (PR #5: 0 lines changed outside `biller_integration`) |
 | **6** | CI/CD pipeline, local deployment, health check & rollback | [`/.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml) · [`PayLink_CI_CD_and_250_Test_Suite.md`](./PayLink_CI_CD_and_250_Test_Suite.md) · [`PayLink_CI_CD_and_250_Test_Suite.pdf`](./PayLink_CI_CD_and_250_Test_Suite.pdf) *(updated to 289 tests, filename kept for link stability)* |
 | **7** | Deployment comparison (1 page: local vs 2 cloud options) | [`deployment-comparison.md`](./deployment-comparison.md) |
-| **8** | Final report (`<= 15` pages) + latest verified metrics | [`PayLink_Phase_2_Final_Report.pdf`](./PayLink_Phase_2_Final_Report.pdf) *(14 pages, compiled Dec 7)* · latest live metrics in [`code-quality-metrics.md`](./code-quality-metrics.md) |
+| **8** | Final report (`<= 15` pages) + latest verified metrics | [`PayLink_Phase_2_Final_Report.pdf`](./PayLink_Phase_2_Final_Report.pdf) *(14 pages, synced Dec 18 to 289 tests & 90.14% domain coverage)* · [`code-quality-metrics.md`](./code-quality-metrics.md) |
 | **9** | Demo video (8 minutes), script & lab discussion prep | [`Paylink Phase2 Demo 8Min.mp4`](./Paylink%20Phase2%20Demo%208Min.mp4) *(08:00 narrated · 22.1 MB)* · [`demo-video-script.md`](./demo-video-script.md) · [`mohamed-tamer-defense-guide.md`](./mohamed-tamer-defense-guide.md) |
-| **10** | Prompt log (Phase 1 + Phase 2, `>= 5` rejected/fixed) + 2-command README | [`prompt-log.md`](./prompt-log.md) (20 entries, 14 rejected/fixed) · [`/README.md`](../README.md) |
+| **10** | Prompt log (Phase 1 + Phase 2, `>= 5` rejected/fixed) + 2-command README | [`prompt-log.md`](./prompt-log.md) (21 entries, 15 rejected/fixed) · [`/README.md`](../README.md) |
 
 ---
 
